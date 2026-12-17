@@ -5,6 +5,10 @@ My reproductions of Figures 4a–f, 5a–c and 6e–g.
 See [Preparing data](DATASETS.md) for public download commands, required
 intermediates, directory layout, and figure-by-figure run commands.
 
+## Reproduced figures
+
+[Browse the reproduced Figure 4, 5 and 6 PDFs](figures/README.md).
+
 ## Rebuild from public raw data
 
 See [Public-data rebuild](PUBLIC_REBUILD.md) for the workflow from GEO contact
