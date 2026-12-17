@@ -60,7 +60,7 @@ def fetch(root, dataset, jobs, upstream):
 def prepare(root, cfg, dataset, upstream, jobs, converter):
     if dataset in ("all", "figure4"):
         from download_data import prepare_tracks
-        run([upstream, "-B", FIGURE4 / "make_inputs.py", root / "data/figure4", "--jobs", jobs])
+        run([upstream, "-B", FIGURE4 / "pipeline.py", "make-inputs", root / "data/figure4", "--jobs", jobs])
         prepare_tracks(root / "data", converter)
     if dataset in ("all", "hires"):
         import prepare_hires_public

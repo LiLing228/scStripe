@@ -1,14 +1,15 @@
-# Reproduced figures
+# Paper figures
 
-These PDFs are the existing reproduction outputs accompanying this code. The
-[public-data workflow](../PUBLIC_REBUILD.md) describes how to regenerate the figures.
+Figures from Li et al., [*Regulatory-scale stripe analysis from single-cell Hi-C with scStripe*](https://doi.org/10.64898/2026.09.16.751930). Cropped from the supplied manuscript on pages 30–32 and included with permission.
 
-| Panel | PDF |
-| --- | --- |
-| 4a–f | [EBF1 stripe heterogeneity](figure4.pdf) |
-| 5a | [Marker-stripe heatmap](figure5a.pdf) |
-| 5b | [Population, cell-cycle, and developmental-stage UMAPs with legends](figure5b.pdf) |
-| 5c | [RNA-only and RNA + stripe UMAPs with cluster and cell-type views](figure5c.pdf) |
-| 6e | [Otx2 example, representative contact maps and expression](figure6e.pdf) |
-| 6f | [Gene–stripe pair intersections](figure6f.pdf) |
-| 6g | [Distal-end motif enrichment filtered by expression within each cell type](figure6g.pdf) |
+## Figure 4
+
+![Figure 4. EBF1-anchored stripe configurations](figure4.png)
+
+## Figure 5
+
+![Figure 5. Marker stripes, developmental stages, and RNA and stripe embeddings](figure5.png)
+
+## Figure 6
+
+![Figure 6. Gene expression, candidate gene–stripe pairs, and motif enrichment](figure6.png)

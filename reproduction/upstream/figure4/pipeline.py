@@ -112,14 +112,47 @@ def extract() -> None:
                       "stripe_0based": coords, "cache": str(DATA / "ebf1_data.npz")}, indent=2))
 
 
+def make_inputs(output: Path, jobs: int) -> None:
+    """Create portable Figure 4 contact and pooled ICE inputs."""
+    import numpy as np
+
+    os.environ["SCSTRIPE_JOBS"] = str(jobs)
+    cache = STAGE.parent / "ebf1_data.npz"
+    if not cache.is_file():
+        check_download()
+        if not (STAGE / "ice_summary.json").is_file():
+            prepare()
+            balance()
+        if not (STAGE / "genome_raw/complete").is_file():
+            from ebf1_stage1 import detect_chr5
+
+            detect_chr5.run("genome_raw", jobs, STAGE)
+            (STAGE / "genome_raw/complete").touch()
+        extract()
+    output.mkdir(parents=True, exist_ok=True)
+    with np.load(cache, allow_pickle=False) as data:
+        np.savez_compressed(output / "ebf1_contacts.npz",
+                            local_contacts=data["local_contacts"],
+                            cell_indptr=data["cell_indptr"], cells=data["cells"])
+        np.savez_compressed(output / "ebf1_pooled_ice.npz", matrix=data["matrix"])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=["download", "prepare", "balance", "detect", "extract",
-                                          "annotations", "tracks", "score", "plot", "blue", "all"])
+                                          "annotations", "tracks", "score", "plot", "blue", "all", "make-inputs"])
+    parser.add_argument("output", nargs="?", type=Path, help="Output directory for make-inputs")
     parser.add_argument("--core-python", default=sys.executable,
                         help="Python for stripe detection; defaults to current interpreter")
     parser.add_argument("--jobs", type=int, default=4, help="Parallel source downloads")
     args = parser.parse_args()
+    if args.stage == "make-inputs":
+        if args.output is None:
+            parser.error("make-inputs requires an output directory")
+        make_inputs(args.output, args.jobs)
+        return
+    if args.output is not None:
+        parser.error("an output directory is only accepted by make-inputs")
     DATA.mkdir(parents=True, exist_ok=True)
     RESULTS.mkdir(parents=True, exist_ok=True)
     if args.stage == "all":

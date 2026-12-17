@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Download public inputs and convert them to the formats used by this repository."""
 import argparse
-import csv
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -42,9 +42,10 @@ def downloads(profile, root):
         return [(f"{FOUR_DN}/{folder}/{accession}.bw", root / "figure4/bigwig" / f"{name}.bw")
                 for name, (folder, accession) in TRACKS.items()]
     if profile == "fig4-pairs":
-        with (HERE / "configs/fig4_geo_samples.tsv").open(encoding="utf-8") as handle:
-            return [(row["url"], root / "figure4/raw_pairs" / Path(urlparse(row["url"]).path).name)
-                    for row in csv.DictReader(handle, delimiter="\t")]
+        manifest = HERE / "upstream/figure4/samples.json"
+        samples = json.loads(manifest.read_text(encoding="utf-8"))
+        return [(row["url"], root / "figure4/raw_pairs" / Path(urlparse(row["url"]).path).name)
+                for row in samples]
     if profile == "hires-all-contacts":
         return [(f"{HIRES}/GSE223917_RAW.tar", root / "hires/raw/GSE223917_RAW.tar")]
     if profile == "mm10-annotation":
