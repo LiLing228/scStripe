@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+data/
+results/
+demo_results/
+local*.json
+
+.venv-upstream/
+public_run/
