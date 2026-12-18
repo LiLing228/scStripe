@@ -3,12 +3,10 @@
 import os
 from pathlib import Path
 
-# The expression and contact plots adapt the original notebook-based reproduction.
-# Preserve the score threshold, cap, barcode order and display coordinates.
+# Figure 6e. Gene expression and stripe scores in one cell type
+# The contact maps show the highest and lowest score in each tail.
 def author_expression(args, output):
-    # 精修一张图
-    # 只绘制 Otx2 的 stripe score + gene expression refined figure
-    # 并输出/保存 top-middle-bottom 分组表达统计
+    # Expression profile and group statistics
 
     import os
     import re
@@ -22,9 +20,7 @@ def author_expression(args, output):
     from scipy.stats import pearsonr, spearmanr
     from matplotlib import font_manager as fm
 
-    # =========================
-    # Font: Arial
-    # =========================
+    # Font
     ARIAL_PATH = os.environ.get("SCSTRIPE_ARIAL", "")
     if os.path.exists(ARIAL_PATH):
         fm.fontManager.addfont(ARIAL_PATH)
@@ -49,9 +45,7 @@ def author_expression(args, output):
         "ps.fonttype": 42
     })
 
-    # =========================
-    # Params
-    # =========================
+    # Inputs and example locus
     CELLTYPE = args.celltype
     WINDOW = 50_000
     ALPHA = 0.05
@@ -64,22 +58,20 @@ def author_expression(args, output):
     OUT_DIR = str(output / "expression")
     os.makedirs(OUT_DIR, exist_ok=True)
 
-    # ---- 分组 & FC ----
+    # Cell groups and expression fold change
     STRIPE_THRESH = 2.0
     MIN_TOP_N = 10
     MAX_TOP_FRAC = 0.30
     USE_EXPM1_FOR_FC = True
     EPS = 1e-8
 
-    # corr 表里的 6 列 stripe 信息
+    # Stripe coordinates in the correlation table
     STRIPE_KEY_COLS = ["stripe_chr", "stripe_pos1", "stripe_pos2", "stripe_chr2", "stripe_pos3", "stripe_pos4"]
 
-    # 可选：如果一个 gene 对应多行，只取 pearson_r 最大的一行
+    # For genes with multiple matches, use the largest Pearson r.
     USE_BEST_ROW_FOR_GENE = True
 
-    # =========================
-    # Helpers
-    # =========================
+    # Score ranking and expression summaries
     def normalize_celltype(s):
         return re.sub(r"_+", "_", str(s).strip().replace(" ", "_"))
 
@@ -103,7 +95,7 @@ def author_expression(args, output):
 
     def split_groups_by_threshold_and_cap(stripe_vec: np.ndarray):
         s = np.asarray(stripe_vec, float)
-        order = np.argsort(-s)  # desc
+        order = np.argsort(-s)
         s_sorted = s[order]
         n = int(s_sorted.size)
 
@@ -158,7 +150,7 @@ def author_expression(args, output):
         x = x[ok]
         y = y[ok]
         if x.size >= 3 and (np.std(x) > 0) and (np.std(y) > 0):
-            pr, pp = pearsonr(y, x)   # corr(expr, stripe)
+            pr, pp = pearsonr(y, x)  # corr(expr, stripe)
             sr, spv = spearmanr(y, x)
         return pr, pp, sr, spv
 
@@ -201,8 +193,8 @@ def author_expression(args, output):
             raise ValueError(f"Invalid top_n={top_n} for n={n}")
 
         bottom_expr = expr_vec_sorted[:top_n]
-        middle_expr = expr_vec_sorted[top_n:n-top_n]
-        top_expr    = expr_vec_sorted[n-top_n:]
+        middle_expr = expr_vec_sorted[top_n:n - top_n]
+        top_expr    = expr_vec_sorted[n - top_n:]
 
         def group_stats(x):
             x = np.asarray(x, float)
@@ -272,7 +264,7 @@ def author_expression(args, output):
         if df.shape[0] == 0:
             raise RuntimeError("All stripe_score are NaN, cannot plot.")
 
-        # asc
+        # Plot cells from low to high score.
         order = np.argsort(df["stripe_score"].to_numpy(float))
         df = df.iloc[order].reset_index(drop=True)
 
@@ -283,7 +275,6 @@ def author_expression(args, output):
         left_end = top_n
         mid_end = n - top_n
 
-        # 高度调大一点
         fig = plt.figure(figsize=(8, 4.5))
         gs = fig.add_gridspec(2, 1, height_ratios=[1.35, 1.1], hspace=0.08)
         ax1 = fig.add_subplot(gs[0, 0])
@@ -291,7 +282,7 @@ def author_expression(args, output):
 
         x = np.arange(n)
 
-        # ---------- 背景分组 ----------
+        # Shade the two tails.
         if top_n > 0 and top_n * 2 <= n:
             ax1.axvspan(-0.5, left_end - 0.5, color="#D9EAF7", alpha=0.6, lw=0)
             ax2.axvspan(-0.5, left_end - 0.5, color="#D9EAF7", alpha=0.6, lw=0)
@@ -302,20 +293,20 @@ def author_expression(args, output):
             ax1.axvspan(mid_end - 0.5, n - 0.5, color="#F9D9D9", alpha=0.6, lw=0)
             ax2.axvspan(mid_end - 0.5, n - 0.5, color="#F9D9D9", alpha=0.6, lw=0)
 
-        # ---------- 上：expr bar ----------
+        # Gene expression
         ax1.bar(x, expr_sorted, width=1.0, linewidth=0, color="#4C78A8")
         ax1.set_ylabel("Gene expression\n(log1p normalized)")
         ax1.tick_params(axis="x", which="both", bottom=False, labelbottom=False)
-        ax1.set_xticks([])  # 去掉 x 轴 tick
+        ax1.set_xticks([])
         ax1.spines["top"].set_visible(False)
         ax1.spines["right"].set_visible(False)
 
-        # ---------- 下：stripe line ----------
+        # Stripe score
         ax2.plot(x, stripe_sorted, linewidth=1.3, color="#E45756")
         ax2.axhline(STRIPE_THRESH, linestyle="--", linewidth=1, color="gray")
         ax2.set_ylabel("Stripe score")
         ax2.set_xlabel("Cells sorted by stripe score (ascending)")
-        ax2.set_xticks([])                 # 去掉 x 轴 tick
+        ax2.set_xticks([])
         ax2.tick_params(axis="x", bottom=False, labelbottom=False)
         ax2.spines["top"].set_visible(False)
         ax2.spines["right"].set_visible(False)
@@ -324,16 +315,14 @@ def author_expression(args, output):
 
         title = ' | '.join(
             f"{name}: expressed {int((values>0).sum())}/{len(values)}; mean={values.mean():.3f}"
-            for name,values in [('bottom',expr_sorted[:top_n]),('top',expr_sorted[-top_n:])])
+            for name, values in [('bottom', expr_sorted[:top_n]), ('top', expr_sorted[-top_n:])])
         ax1.set_title(title, fontsize=8.5)
 
         plt.tight_layout()
         plt.savefig(out_pdf, dpi=300, bbox_inches="tight")
         plt.close()
 
-    # =========================
-    # 0) Load corr table
-    # =========================
+    # 1. Match the configured locus to the optional correlation table.
     if CORR_TSV is None:
         row = dict(zip(STRIPE_KEY_COLS, args.stripe))
         row.update(gene=TARGET_GENE, pearson_r=np.nan, pearson_p=np.nan)
@@ -374,9 +363,7 @@ def author_expression(args, output):
     pearson_r_tbl = float(gene_row["pearson_r"]) if np.isfinite(gene_row["pearson_r"]) else np.nan
     pearson_p_tbl = float(gene_row["pearson_p"]) if np.isfinite(gene_row["pearson_p"]) else np.nan
 
-    # =========================
-    # 1) Load RNA matrix + preprocess
-    # =========================
+    # 2. Read RNA counts and normalize expression.
     print("[1] Load 10x matrix...")
     from threadpoolctl import threadpool_limits
     with threadpool_limits(limits=1):
@@ -421,9 +408,7 @@ def author_expression(args, output):
 
     cell_barcodes = list(adata.obs_names)
 
-    # =========================
-    # 2) Load stripe file + map key -> row
-    # =========================
+    # 3. Match stripe coordinates to the score table.
     print("[4] Load stripe file...")
     stripe_df = pd.read_csv(STRIPE_PATH, sep="\t", dtype=str)
     if stripe_df.shape[1] < 13:
@@ -457,9 +442,7 @@ def author_expression(args, output):
     print(f"[INFO] stripe_row for {TARGET_GENE}: {stripe_row}")
     print(f"[INFO] stripe_key: {stripe_key}")
 
-    # =========================
-    # 3) Build vectors
-    # =========================
+    # 4. Align expression and score by barcode.
     stripe_vec_full = stripe_scores.iloc[stripe_row].reindex(cell_barcodes).to_numpy(float)
     expr_vec_full = to_dense(adata[:, TARGET_GENE].X)
 
@@ -491,9 +474,7 @@ def author_expression(args, output):
     print(f"[INFO] Recompute Pearson: r={pr2}, p={pp2}")
     print(f"[INFO] Recompute Spearman: r={sr2}, p={spv2}")
 
-    # =========================
-    # 3.5) Summarize expression in bottom/middle/top
-    # =========================
+    # 5. Count expressing cells and report means with and without zeros.
     vec_df_sorted = vec_df[np.isfinite(vec_df["stripe_score"].to_numpy(float))].copy()
     vec_df_sorted = vec_df_sorted.iloc[np.argsort(vec_df_sorted["stripe_score"].to_numpy(float))].reset_index(drop=True)
 
@@ -522,9 +503,7 @@ def author_expression(args, output):
     print(f"keep0  : {group_summary['top_over_bottom_mean_keep0']:.6f}")
     print(f"drop0  : {group_summary['top_over_bottom_mean_drop0']:.6f}")
 
-    # =========================
-    # 4) Save vectors + summary + plot
-    # =========================
+    # 6. Write the cell vectors, group summaries and expression plot.
     safe_gene = re.sub(r"[^\w\-\.\+]", "_", TARGET_GENE)
     out_vec_tsv = os.path.join(OUT_DIR, f"{CELLTYPE_N}_{WINDOW}_{safe_gene}.vectors.tsv")
     out_pdf = os.path.join(OUT_DIR, f"{CELLTYPE_N}_{WINDOW}_{safe_gene}.tracks.refined.pdf")
@@ -532,7 +511,6 @@ def author_expression(args, output):
 
     vec_df.to_csv(out_vec_tsv, sep="\t", index=False)
 
-    # summary table
     summary_rows = []
     for g in ["bottom", "middle", "top"]:
         s0 = group_summary[g]
@@ -588,8 +566,9 @@ def author_expression(args, output):
     print("[DONE] Saved summary:", out_summary_tsv)
     print("[DONE] Saved figure:", out_pdf)
 
+
 def author_contacts(args, output):
-    # 14 可视化示例 stripe 的四个 stripe score cell
+    # Contact maps for the two extremes of each group
     import os
     import numpy as np
     import pandas as pd
@@ -597,18 +576,14 @@ def author_contacts(args, output):
     import matplotlib.patches as patches
     from matplotlib.ticker import MultipleLocator
 
-    # =====================================================
-    # PATH
-    # =====================================================
+    # Input files
 
     stripe_file = args.stripe_scores
     pairs_dir = str(args.pairs_dir)
     outdir = str(output / "contacts")
     os.makedirs(outdir, exist_ok=True)
 
-    # =====================================================
-    # PARAMETERS
-    # =====================================================
+    # Locus and display window
 
     RES = args.resolution
     START_BIN, END_BIN = args.display_bins
@@ -623,27 +598,24 @@ def author_contacts(args, output):
     GENE_CHR, GENE_START, GENE_END, GENE_STRAND = args.gene_interval
     MOTIF_NAME = args.motif_label
 
-    # =====================================================
-    # LOAD STRIPE SCORE
-    # =====================================================
+    # Select the requested cell type in 10x barcode order.
 
     annotations = pd.read_csv(args.contact_metadata or args.metadata, sep='\t')
     early = set(annotations.loc[annotations['Cell type'].str.replace(' ', '_') == args.celltype.replace(' ', '_'), 'Cellname'])
     barcode_path = args.rna_10x / 'barcodes.tsv'
     barcode_order = pd.read_csv(barcode_path, header=None)[0].astype(str).tolist()
     cohort = [c for c in barcode_order if c in early]
-    header = pd.read_csv(stripe_file,sep='\t',nrows=0).columns
-    missing=set(cohort)-set(header)
-    if missing:raise ValueError('Missing early-neuron score columns: '+str(sorted(missing)))
-    position_cols=['chr','pos1','pos2','chr2','pos3','pos4']
-    df = pd.read_csv(stripe_file, sep='\t', usecols=position_cols+cohort)
-    scores = df.loc[:,cohort].apply(pd.to_numeric,errors='raise')
+    header = pd.read_csv(stripe_file, sep='\t', nrows=0).columns
+    missing = set(cohort) - set(header)
+    if missing:
+        raise ValueError('Missing early-neuron score columns: ' + str(sorted(missing)))
+    position_cols = ['chr', 'pos1', 'pos2', 'chr2', 'pos3', 'pos4']
+    df = pd.read_csv(stripe_file, sep='\t', usecols=position_cols + cohort)
+    scores = df.loc[:, cohort].apply(pd.to_numeric, errors='raise')
     if not len(cohort) or not np.isfinite(scores.to_numpy()).all():
         raise ValueError('Empty/nonfinite early-neuron score cohort')
 
-    # =====================================================
-    # FIND TARGET STRIPE
-    # =====================================================
+    # Match all six coordinate fields.
 
     row = df[
         (df["chr"] == CHR) &
@@ -663,11 +635,9 @@ def author_contacts(args, output):
     stripe_vec = scores.iloc[stripe_idx].values.astype(float)
     cells = np.array(scores.columns.tolist())
 
-    # =====================================================
-    # REPLICATE split_groups_by_threshold_and_cap
-    # =====================================================
+    # Take equal numbers of cells from both ends of the score ranking.
 
-    order = np.argsort(-stripe_vec)   # descending
+    order = np.argsort(-stripe_vec)
     s_sorted = stripe_vec[order]
     n = len(stripe_vec)
 
@@ -691,10 +661,10 @@ def author_contacts(args, output):
     bot_cells = cells[bot_idx]
 
     cells_to_plot = {
-        "TOP_MAX": top_cells[0],     # 第一组最高
-        "TOP_MIN": top_cells[-1],    # 第一组最低
-        "BOT_MAX": bot_cells[0],     # 第三组最高
-        "BOT_MIN": bot_cells[-1],    # 第三组最低
+        "TOP_MAX": top_cells[0],
+        "TOP_MIN": top_cells[-1],
+        "BOT_MAX": bot_cells[0],
+        "BOT_MIN": bot_cells[-1],
     }
 
     pair_paths = local_pairs(cells_to_plot.values(), args.pairs_dir)
@@ -703,9 +673,7 @@ def author_contacts(args, output):
     for k, v in cells_to_plot.items():
         print(k, v)
 
-    # =====================================================
-    # PRINT STRIPE SCORES FOR SELECTED CELLS
-    # =====================================================
+    # Representative cells and scores
 
     print("\nStripe score for selected cells:")
 
@@ -715,17 +683,14 @@ def author_contacts(args, output):
         score = cell_to_score.get(cell, np.nan)
         print(f"{tag:8s}  {cell:20s}  score = {score:.4f}")
 
-    # =====================================================
     pd.DataFrame({'cell': cells, 'stripe_score': stripe_vec}).to_csv(
         os.path.join(outdir, 'all_cell_scores.tsv'), sep='\t', index=False)
     pd.DataFrame([{'role': k, 'cell': v, 'score': cell_to_score[v],
-                   'n_cells': n, 'n_top': top_n} for k,v in cells_to_plot.items()]).to_csv(
+                   'n_cells': n, 'n_top': top_n} for k, v in cells_to_plot.items()]).to_csv(
         os.path.join(outdir, 'representatives.tsv'), sep='\t', index=False)
 
-    # STRIPE LOCAL POSITION IN THE FIXED WINDOW
-    # POS1,POS2 -> 行
-    # POS3,POS4 -> 列
-    # =====================================================
+    # Convert genomic intervals to local matrix bins.
+    # Anchor (pos1, pos2) along rows, span (pos3, pos4) along columns.
 
     row_bin_start = POS1 // RES
     row_bin_end   = POS2 // RES
@@ -739,8 +704,8 @@ def author_contacts(args, output):
     local_col_start = col_bin_start - START_BIN
     local_col_end   = col_bin_end   - START_BIN
 
-    rect_height = local_row_end - local_row_start   # y方向
-    rect_width  = local_col_end - local_col_start   # x方向
+    rect_height = local_row_end - local_row_start
+    rect_width  = local_col_end - local_col_start
 
     print(f"Row bins: {row_bin_start}-{row_bin_end}")
     print(f"Col bins: {col_bin_start}-{col_bin_end}")
@@ -751,9 +716,7 @@ def author_contacts(args, output):
     if local_row_start < 0 or local_row_end > SIZE or local_col_start < 0 or local_col_end > SIZE:
         print("WARNING: stripe is not fully inside the chosen window!")
 
-    # =====================================================
-    # DRAW GENE / MOTIF ON TOP OF HEATMAP
-    # =====================================================
+    # Gene and motif annotations
 
     def _px_to_ax(ax):
         rend = ax.figure.canvas.get_renderer()
@@ -780,17 +743,17 @@ def author_contacts(args, output):
         if strand == "+":
             pts = np.array([
                 [x0,     y - h],
-                [x1-tip, y - h],
+                [x1 - tip, y - h],
                 [x1,     y],
-                [x1-tip, y + h],
+                [x1 - tip, y + h],
                 [x0,     y + h]
             ])
         else:
             pts = np.array([
-                [x0+tip, y - h],
+                [x0 + tip, y - h],
                 [x1,     y - h],
                 [x1,     y + h],
-                [x0+tip, y + h],
+                [x0 + tip, y + h],
                 [x0,     y]
             ])
 
@@ -811,7 +774,7 @@ def author_contacts(args, output):
         if L <= 0:
             return
 
-        # gene 与窗口求交
+        # Clip the gene to the displayed window.
         gg0 = max(g0_bp, win_start_bp)
         gg1 = min(g1_bp, win_end_bp)
         if gg1 <= gg0:
@@ -861,7 +824,6 @@ def author_contacts(args, output):
         ax_per_px_x, ax_per_px_y = _px_to_ax(ax)
         half_h = (line_px * ax_per_px_y) / 2.0
 
-        # 竖线（灰色，和 gene 一样）
         ax.plot(
             [f, f], [y_top - half_h, y_top + half_h],
             transform=ax.transAxes,
@@ -871,7 +833,6 @@ def author_contacts(args, output):
             zorder=6
         )
 
-        # motif 名称（灰色）
         ax.text(
             f, y_top + half_h + 0.015,
             motif_name,
@@ -884,9 +845,7 @@ def author_contacts(args, output):
         )
 
 
-    # =====================================================
-    # BUILD CONTACT MATRIX FROM PAIRS
-    # =====================================================
+    # Contact counts
 
     def build_matrix_from_pairs(cell_name):
         path = str(pair_paths[cell_name])
@@ -895,7 +854,7 @@ def author_contacts(args, output):
 
         mat = np.zeros((SIZE, SIZE), dtype=int)
 
-        # 第2、3、4、5列 => python 0-based usecols=[1,2,3,4]
+        # Pairs columns 2–5 contain the chromosome and position of each mate.
         dfp = pd.read_csv(
             path,
             sep="\t",
@@ -905,7 +864,7 @@ def author_contacts(args, output):
             comment="#", compression="infer"
         )
 
-        # 兼容 "14" / "chr14"
+        # Accept chromosome names with or without chr.
         dfp["chr1"] = dfp["chr1"].astype(str).str.strip().apply(
             lambda x: x if x.startswith("chr") else "chr" + x
         )
@@ -913,7 +872,7 @@ def author_contacts(args, output):
             lambda x: x if x.startswith("chr") else "chr" + x
         )
 
-        # 只保留 chr14-chr14
+        # Keep cis contacts on the target chromosome.
         dfp = dfp[(dfp["chr1"] == CHR) & (dfp["chr2"] == CHR)].copy()
 
         bin1 = (dfp["pos1"].values // RES)
@@ -927,7 +886,7 @@ def author_contacts(args, output):
         bin1 = bin1[mask] - START_BIN
         bin2 = bin2[mask] - START_BIN
 
-        # 构建对称 contact matrix
+        # Fill both triangles.
         for i, j in zip(bin1, bin2):
             mat[i, j] += 1
             if i != j:
@@ -935,11 +894,8 @@ def author_contacts(args, output):
 
         return mat
 
-    # =====================================================
-    # PLOT
-    # 主对角线: 左上 -> 右下
-    # 所以用 origin='upper'
-    # =====================================================
+    # Contact heatmap
+    # The first genomic bin is at the upper left.
     for tag, cell in cells_to_plot.items():
         print("Processing:", tag, cell)
 
@@ -948,9 +904,9 @@ def author_contacts(args, output):
         fig, ax = plt.subplots(figsize=(2, 2))
         im = ax.imshow(mat, cmap="Reds", origin="upper")
 
-        # stripe 黑色矩形框
+        # Outline the stripe.
         rect = patches.Rectangle(
-            (local_col_start, local_row_start),   # x=列, y=行
+            (local_col_start, local_row_start),
             rect_width,
             rect_height,
             linewidth=0.5,
@@ -959,7 +915,6 @@ def author_contacts(args, output):
         )
         ax.add_patch(rect)
 
-        # 去掉刻度值和刻度线
         ax.set_xticks([])
         ax.set_yticks([])
         ax.tick_params(left=False, bottom=False, labelleft=False, labelbottom=False)
@@ -967,11 +922,10 @@ def author_contacts(args, output):
         cbar = plt.colorbar(im, ax=ax)
         cbar.ax.yaxis.set_major_locator(MultipleLocator(1))
 
-        # gene / motif 标注（画在上方）
         win_start_bp = START_BIN * RES
         win_end_bp   = END_BIN * RES
 
-        # motif 放在黑框右边界对应列
+        # The motif label marks the right edge of the box, independent of the HOMER calls in 6g.
         MOTIF_BP = col_bin_end * RES
 
         if GENE_CHR == CHR:
@@ -1010,6 +964,7 @@ def author_contacts(args, output):
 
     print("DONE.")
 
+
 def local_pairs(cells, directory):
     paths = {}
     for cell in dict.fromkeys(cells):
@@ -1021,42 +976,64 @@ def local_pairs(cells, directory):
     return paths
 
 
+# Combined panel. Join expression by barcode and include zeros in the group means.
 def combined_example(args, output):
     import re
     import pandas as pd
     import numpy as np
     import matplotlib.pyplot as plt
-    contacts=output/'contacts'
-    reps=pd.read_csv(contacts/'representatives.tsv',sep='\t').set_index('role')
-    scores=pd.read_csv(contacts/'all_cell_scores.tsv',sep='\t').set_index('cell')
+    contacts = output / 'contacts'
+    reps = pd.read_csv(contacts / 'representatives.tsv', sep='\t').set_index('role')
+    scores = pd.read_csv(contacts / 'all_cell_scores.tsv', sep='\t').set_index('cell')
     gene = re.sub(r'[^\w\-\.\+]', '_', args.gene)
     name = f"{args.celltype.replace(' ', '_')}_50000_{gene}.vectors.tsv"
-    vectors=pd.read_csv(output/'expression'/name,sep='\t').set_index('barcode')
-    df=scores.join(vectors[['expr']],how='left')
-    if df.expr.isna().any():raise ValueError('Contact/expression cell cohorts differ')
-    descending=np.argsort(-df.stripe_score.to_numpy())
-    df=df.iloc[descending[::-1]]
-    n=int(reps.iloc[0].n_top)
-    groups={'bottom':df.iloc[:n],'top':df.iloc[-n:]}
-    stats=pd.DataFrame([dict(group=k,expressed=int((v.expr>0).sum()),total=len(v),
-        mean_all_cells=float(v.expr.mean()),mean_expressing_cells=float(v.loc[v.expr>0,'expr'].mean())) for k,v in groups.items()])
-    stats.to_csv(output/'combined_group_expression.tsv',sep='\t',index=False)
-    fig=plt.figure(figsize=(15,8));gs=fig.add_gridspec(2,4,width_ratios=[1,1,1.6,1.6],hspace=.3)
-    for role,(r,c) in zip(['BOT_MIN','TOP_MIN','BOT_MAX','TOP_MAX'],[(0,0),(0,1),(1,0),(1,1)]):
-        row=reps.loc[role];ax=fig.add_subplot(gs[r,c]);ax.imshow(plt.imread(contacts/f'{role}_{row.cell}.png'));ax.axis('off')
-        ax.set_title(f'{role}: {row.cell}\nS={row.score:.2f}',fontsize=10)
-    a=fig.add_subplot(gs[0,2:]);b=fig.add_subplot(gs[1,2:],sharex=a)
-    x=np.arange(len(df));a.vlines(x,0,df.expr,color='#4C78A8',lw=.65);b.plot(x,df.stripe_score,color='#E45756')
-    for ax in [a,b]:
-        ax.axvspan(-.5,n-.5,color='#D9EAF7',zorder=-1)
-        ax.axvspan(len(df)-n-.5,len(df)-.5,color='#F9D9D9',zorder=-1)
-    a.set_title(' | '.join(f"{r.group}: expressed {r.expressed}/{r.total}; mean={r.mean_all_cells:.3f}" for r in stats.itertuples()),fontsize=10)
-    a.set_ylabel(f'{args.gene} log1p(CP10k)');b.set_ylabel('Stripe score');b.set_xlabel('Cells ordered by stripe score');b.axhline(2,color='gray',ls='--')
+    vectors = pd.read_csv(output / 'expression' / name, sep='\t').set_index('barcode')
+    df = scores.join(vectors[['expr']], how='left')
+    if df.expr.isna().any():
+        raise ValueError('Contact/expression cell cohorts differ')
+    descending = np.argsort(-df.stripe_score.to_numpy())
+    df = df.iloc[descending[::-1]]
+    n = int(reps.iloc[0].n_top)
+    groups = {'bottom': df.iloc[:n], 'top': df.iloc[-n:]}
+    stats = pd.DataFrame([
+        dict(
+            group=k,
+            expressed=int((v.expr > 0).sum()),
+            total=len(v),
+            mean_all_cells=float(v.expr.mean()),
+            mean_expressing_cells=float(v.loc[v.expr > 0, 'expr'].mean()),
+        )
+        for k, v in groups.items()
+    ])
+    stats.to_csv(output / 'combined_group_expression.tsv', sep='\t', index=False)
+    fig = plt.figure(figsize=(15, 8))
+    gs = fig.add_gridspec(2, 4, width_ratios=[1, 1, 1.6, 1.6], hspace=.3)
+    for role, (r, c) in zip(['BOT_MIN', 'TOP_MIN', 'BOT_MAX', 'TOP_MAX'], [(0, 0), (0, 1), (1, 0), (1, 1)]):
+        row = reps.loc[role]
+        ax = fig.add_subplot(gs[r, c])
+        ax.imshow(plt.imread(contacts / f'{role}_{row.cell}.png'))
+        ax.axis('off')
+        ax.set_title(f'{role}: {row.cell}\nS={row.score:.2f}', fontsize=10)
+    a = fig.add_subplot(gs[0, 2:])
+    b = fig.add_subplot(gs[1, 2:], sharex=a)
+    x = np.arange(len(df))
+    a.vlines(x, 0, df.expr, color='#4C78A8', lw=.65)
+    b.plot(x, df.stripe_score, color='#E45756')
+    for ax in [a, b]:
+        ax.axvspan(-.5, n - .5, color='#D9EAF7', zorder=-1)
+        ax.axvspan(len(df) - n - .5, len(df) - .5, color='#F9D9D9', zorder=-1)
+    a.set_title(' | '.join(f"{r.group}: expressed {r.expressed}/{r.total}; mean={r.mean_all_cells:.3f}" for r in stats.itertuples()), fontsize=10)
+    a.set_ylabel(f'{args.gene} log1p(CP10k)')
+    b.set_ylabel('Stripe score')
+    b.set_xlabel('Cells ordered by stripe score')
+    b.axhline(2, color='gray', ls='--')
     fig.suptitle(f'{args.celltype.replace(chr(95), chr(32))}: {args.gene} | mean includes zero-expression cells')
-    fig.savefig(output/'figure6e.pdf',bbox_inches='tight')
-    fig.savefig(output/'figure6e.png',dpi=200,bbox_inches='tight')
-    fig.savefig(output/'figure6e_combined.pdf',bbox_inches='tight')
-    fig.savefig(output/'figure6e_combined.png',dpi=200,bbox_inches='tight');plt.close(fig)
+    fig.savefig(output / 'figure6e.pdf', bbox_inches='tight')
+    fig.savefig(output / 'figure6e.png', dpi=200, bbox_inches='tight')
+    fig.savefig(output / 'figure6e_combined.pdf', bbox_inches='tight')
+    fig.savefig(output / 'figure6e_combined.png', dpi=200, bbox_inches='tight')
+    plt.close(fig)
+
 
 def run(args, output):
     output.mkdir(parents=True, exist_ok=True)

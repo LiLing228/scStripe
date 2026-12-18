@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-'Figure5: author Seurat marker heatmap (a), shared-coordinate stage UMAP (b), author March 2026 RNA/stripe parameter grid (c).'
+"""Figure 5. Scanpy marker stripes, stripe UMAP and RNA versus joint clustering."""
 from __future__ import annotations
 import os
 import json
@@ -44,7 +44,7 @@ AUTHOR_CELLTYPE_ORDER = [
     "early_mesoderm", "ExE_mesoderm", "early_mesenchyme", "intermediate_mesoderm",
     "myocytes", "mix_late_mesenchyme", "endoderm", "epithelial_cells",
 ]
-# Fig. 5b uses the muted palette in the author's stripe-only script.
+# 5b. Stripe UMAP
 AUTHOR_5B_CELLTYPE_COLORS = dict(zip(AUTHOR_CELLTYPE_ORDER, [
     "#b9babc", "#f3995c", "#f4be79", "#bdabcd", "#a6d29d", "#a3c1da",
     "#94b4d0", "#85a7c5", "#7298bb", "#668db2", "#577faa", "#557aa6",
@@ -55,7 +55,7 @@ AUTHOR_5B_CYCLE_COLORS = {
     "G0": "#8E4B9F", "G1": "#C8B0D4", "Early-S": "#8FD1C4",
     "Mid-S": "#63C0A8", "Late-S": "#4BAF7B", "G2": "#3F944F", "M": "#E7793E",
 }
-# The author's RNA-only and RNA+stripe scripts share this saturated palette.
+# 5c. RNA and RNA + stripe palettes
 AUTHOR_5C_CELLTYPE_COLORS = dict(zip(AUTHOR_CELLTYPE_ORDER, [
     "#BDBDBD", "#F7941D", "#FBB040", "#B39EB5", "#8DC63F", "#92C5DE",
     "#4393C3", "#2166AC", "#053061", "#4B6FA5", "#B2CFE5", "#165588",
@@ -97,8 +97,7 @@ def metadata_table(path: Path) -> pd.DataFrame:
     if md["Cellname"].duplicated().any():
         raise ValueError("Metadata has duplicate Cellname values")
     md = md.set_index("Cellname")
-    # AnnData 0.11 cannot write pandas StringArray categorical labels by default.
-    # Keep ordinary Python strings so the saved h5ad files remain readable.
+    # Use Python strings for categorical labels written to h5ad.
     md["celltype"] = md["Cell type"].astype(object).str.replace(" ", "_", regex=False)
     md["main_population"] = "Other"
     md.loc[md["celltype"].isin(EMBRYONIC_TYPES), "main_population"] = "Embryonic tissues"
@@ -110,9 +109,9 @@ def metadata_table(path: Path) -> pd.DataFrame:
 def score_table(path: Path, md: pd.DataFrame, filter_pvalue: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
     table = pd.read_csv(path, sep="\t")
     if filter_pvalue and "pvalue" in table.columns:
-        table=table.loc[pd.to_numeric(table["pvalue"],errors="raise")<=1].copy()
+        table = table.loc[pd.to_numeric(table["pvalue"], errors="raise") <= 1].copy()
     if "stripe_id" not in table.columns:
-        table=table.rename(columns={table.columns[0]:"stripe_id"})
+        table = table.rename(columns={table.columns[0]: "stripe_id"})
     if table["stripe_id"].duplicated().any():
         raise ValueError("stripe_id values are not unique")
     table = table.set_index("stripe_id")
@@ -133,7 +132,7 @@ def colors_for(types: list[str]) -> dict[str, tuple]:
 
 
 def author_style_axis(ax) -> None:
-    """Axis style shared by the author's Fig. 5b/5c UMAP scripts."""
+    """Format the UMAP axes shared by panels 5b and 5c."""
     ax.grid(False)
     ax.set_xticks([])
     ax.set_yticks([])
@@ -210,17 +209,19 @@ def verify_5a_nosub_markers(actual: pd.DataFrame, reference_path: Path) -> pd.Da
     return ordered
 
 
+# 5a. Marker stripes by cell type (Stripe_topn4000_nosub)
 def figure_a_nosub(score_path: Path, metadata_path: Path, out: Path, reference_path=None, celltypes=None) -> dict:
-    """Recompute the author's no-subtype Scanpy heatmap."""
+    """Plot marker stripes by cell type without subdividing the cell types."""
     raw = pd.read_csv(score_path, sep="\t", index_col=0)
     scores = raw.loc[raw.index.str.startswith("stripe")].copy()
     del raw
-    # Remove exactly one prefix: stripe_stripe-19 becomes the archived stripe-19.
+    # Strip one prefix only, e.g. stripe_stripe-19 becomes stripe-19.
     scores.index = scores.index.str.replace(r"^stripe[_-]", "", regex=True)
     md = pd.read_csv(metadata_path, sep="\t").set_index("Cellname")
     md["Cell.type"] = md["Cell type"].str.replace(" ", "_", regex=False)
     common_cells = list(set(scores.columns) & set(md.index))
     scores = scores[common_cells]
+    # Binarize each stripe at its median across matched cells.
     binary = scores.gt(scores.median(axis=1), axis=0).astype(int)
     del scores
     prevalence = binary.mean(axis=1)
@@ -235,6 +236,7 @@ def figure_a_nosub(score_path: Path, metadata_path: Path, out: Path, reference_p
 
     sc.pp.normalize_total(ad, target_sum=1e4)
     sc.pp.log1p(ad)
+    # HVGs are annotated only. The t-test uses the full binary matrix in ad.raw.
     sc.pp.highly_variable_genes(ad, n_top_genes=4000, subset=False)
     sc.tl.rank_genes_groups(ad, groupby="celltype", method="t-test",
                             only_positive=True, use_raw=True)
@@ -250,6 +252,7 @@ def figure_a_nosub(score_path: Path, metadata_path: Path, out: Path, reference_p
     marker_map.to_csv(out / "5a_nosub_top10_marker_map.tsv", sep="\t", index=False)
     top_stripes = marker_map["gene"].drop_duplicates().tolist()
 
+    # Scale the log-normalized values for display after marker selection.
     del ad.raw
     plot_data = ad[ad.obs["celltype"].isin(celltypes or TARGET_TYPES)].copy()
     plot_data.obs["celltype"] = pd.Categorical(
@@ -297,13 +300,12 @@ def figure_a_nosub(score_path: Path, metadata_path: Path, out: Path, reference_p
             "marker_rows": len(marker_map), "shown_stripes": len(top_stripes)}
 
 
-
-
-
+# 5b. Stripe scores only (strict_filter)
 def figure_b(scores: pd.DataFrame, md: pd.DataFrame, out: Path, min_features=5000, min_cells=500,
              stage_order=None) -> dict:
-    md=md.loc[md["main_population"] != "Other"].copy()
-    scores=scores.loc[:,md.index]
+    md = md.loc[md["main_population"] != "Other"].copy()
+    scores = scores.loc[:, md.index]
+    # The neutral score is 1. Retain values below 1.
     transformed = scores.mask(np.isclose(scores, 1.0), 0.0)
     x = sc.AnnData(transformed.T.to_numpy(dtype="float32"), obs=md.copy())
     x.var_names = transformed.index.astype(str)
@@ -327,14 +329,14 @@ def figure_b(scores: pd.DataFrame, md: pd.DataFrame, out: Path, min_features=500
     return {"cells": x.n_obs, "stripes": x.n_vars,
             "pca_computed": x.obsm["X_pca"].shape[1], "neighbor_pcs": 20,
             "neighbors": 35, "louvain_resolution": 1.0,
-            "author_parameter_set":"strict_filter", "min_features":min_features,"min_cells":min_cells,
+            "author_parameter_set": "strict_filter", "min_features": min_features, "min_cells": min_cells,
             "umap_min_dist": 0.01, "umap_spread": 5}
 
 
 def plot_figure_b(x: sc.AnnData, out: Path, stage_order=None) -> None:
     coords = np.asarray(x.obsm["X_umap"], dtype=float)
-    # Rotate the drawn points 180° around the midpoint of the full UMAP bounds.
-    # Use the same center for the stage panels and the complete embedding.
+    # Rotate all panels around the same center, including the stage subsets.
+    # Keep the original coordinates in the h5ad file.
     twice_center = coords.min(axis=0) + coords.max(axis=0)
     draw_coords = twice_center - coords
     pop_labels = x.obs["main_population"].map({
@@ -352,7 +354,7 @@ def plot_figure_b(x: sc.AnnData, out: Path, stage_order=None) -> None:
     cycle_colors = dict(AUTHOR_5B_CYCLE_COLORS)
     for name, color in zip(cycle_order, sns.color_palette("tab20", len(cycle_order))):
         cycle_colors.setdefault(name, color)
-    # The two 3x3-inch panels use the author's separate-panel UMAP styling.
+    # Population and cell cycle
     fig, axes = plt.subplots(1, 2, figsize=(6, 3))
     plot_groups(axes[0], draw_coords, pop_labels, pop_colors,
                 "Stripe score - 4 main groups", order=pop_order)
@@ -369,7 +371,7 @@ def plot_figure_b(x: sc.AnnData, out: Path, stage_order=None) -> None:
 
     if "Stage" not in x.obs.columns:
         raise ValueError("Metadata lacks 'Stage' needed for Fig. 5b")
-    # Stage panels use the coordinates saved for the population/cycle panels.
+    # Subset the same embedding by stage.
     coordinate_table = pd.read_csv(out / "5b_cell_coordinates.tsv", sep="\t", index_col=0)
     if not coordinate_table.index.equals(x.obs_names):
         raise ValueError("Saved 5b coordinates do not match the population/cycle cells")
@@ -398,9 +400,10 @@ def plot_figure_b(x: sc.AnnData, out: Path, stage_order=None) -> None:
     author_legend(type_order, type_colors, out / "figure5b_stages_legend")
 
 
+# 5c. RNA alone and RNA plus stripes (March 2026 grid)
 def figure_c(rna_path, metadata_path, out, min_features=2500, min_cells=300,
              skip_first_column=True, celltypes=None):
-    """Author's 2026-03-20 RNA-only versus RNA+stripe parameter grid."""
+    """Compare RNA and joint embeddings on the four March 2026 grid settings."""
     import itertools
     expr = pd.read_csv(rna_path, sep="\t", index_col=0)
     if skip_first_column:
@@ -421,7 +424,7 @@ def figure_c(rna_path, metadata_path, out, min_features=2500, min_cells=300,
     gene.obs["celltype"] = md.celltype.astype(str).values
 
     def preprocess(adata):
-        # Both modalities use the same filtering, normalization and PCA.
+        # Filter RNA and stripes independently.
         adata = adata.copy()
         sc.pp.filter_cells(adata, min_genes=min_features)
         sc.pp.filter_genes(adata, min_cells=min_cells)
@@ -439,11 +442,12 @@ def figure_c(rna_path, metadata_path, out, min_features=2500, min_cells=300,
         sc.tl.pca(adata, n_comps=n_pcs, svd_solver="arpack", random_state=0)
         return adata
 
-    # All four grid points share preprocessing parameters; reuse their PCA input.
+    # The four Louvain runs share the same two PCA fits.
     stripe, gene = preprocess(stripe), preprocess(gene)
     shared = stripe.obs_names.intersection(gene.obs_names)
     if len(shared) < 50:
         raise ValueError("Fewer than 50 cells pass both modality filters")
+    # Use shared cells for the joint analysis and all retained RNA cells for RNA alone.
     xs = stripe.obsm["X_pca"][stripe.obs_names.get_indexer(shared), :15]
     xg = gene.obsm["X_pca"][gene.obs_names.get_indexer(shared), :20]
     x_joint = np.concatenate((xs, xg), axis=1)
@@ -534,6 +538,7 @@ def figure_c(rna_path, metadata_path, out, min_features=2500, min_cells=300,
         rows.append({"status": "ok", **settings,
                      **{"JOINT_" + k: v for k, v in jm.items()},
                      **{"RNA_" + k: v for k, v in rm.items()}})
+        # Keep the first setting with the highest joint ARI.
         if best is None or jm["ARI_all"] > best[1]["ARI_all"]:
             best = (joint, jm, rna, rm, settings)
 
@@ -563,7 +568,7 @@ def plot_figure_c(rna, joint, rna_ari: float, joint_ari: float, out: Path) -> No
                                      ("RNA", "RNA + stripe")):
         coords = adata.obsm["X_umap"]
         if ax is axes[0]:
-            # Rotate only the RNA-only panel around the midpoint of its UMAP bounds.
+            # Rotate the RNA panel for display.
             coords = np.asarray(coords, dtype=float)
             coords = coords.min(axis=0) + coords.max(axis=0) - coords
         labels = adata.obs.louvain.astype(str)
@@ -572,4 +577,3 @@ def plot_figure_c(rna, joint, rna_ari: float, joint_ari: float, out: Path) -> No
         plot_groups(ax, coords, labels, palette, f"{title} | ARI = {ari:.3f}",
                     size=5, order=order)
     savefig(fig, out / "figure5c")
-

@@ -3,7 +3,8 @@
 import os
 from pathlib import Path
 
-# Pairing and UpSet adapt the original notebook-based reproduction.
+# Figure 6f. Calculate gene–stripe pairs per cell type, then compare the TOP25 sets.
+
 
 def stripe_score_path(args, celltype):
     if args.catalog_manifest is not None:
@@ -12,9 +13,9 @@ def stripe_score_path(args, celltype):
     lowercase = args.score_dir / f'stripe_score_{celltype.lower()}.tsv'
     return str(lowercase if not score.is_file() and lowercase.is_file() else score)
 
+
 def author_upset(args, output):
-    # 4.把不同 celltype 的 gene_stripe_pairs.TOP25 结果转成基因组区间，
-    # 然后按“基因 + 区间重叠”合并成元素，最后画跨 celltype 的 UpSet overlap 图。
+    # UpSet intersections of merged intervals
 
     import os
     import re
@@ -26,9 +27,7 @@ def author_upset(args, output):
     from matplotlib import font_manager as fm
     import os
 
-    # =========================
     # Font
-    # =========================
     ARIAL_PATH = os.environ.get("SCSTRIPE_ARIAL", "")
 
     if os.path.exists(ARIAL_PATH):
@@ -39,9 +38,7 @@ def author_upset(args, output):
 
     mpl.rcParams["font.family"] = ARIAL_NAME
 
-    # =========================
-    # Global style
-    # =========================
+    # Plot settings
     mpl.rcParams.update({
         "font.size": 8,
         "axes.titlesize": 10,
@@ -61,32 +58,25 @@ def author_upset(args, output):
         "ps.fonttype": 42
     })
 
-    # -----------------------------
-    # Params (EDIT THESE)
-    # -----------------------------
+    # Pair tables and UpSet settings
     OUT_BASE = str(args.input_dir)
     WINDOW_LIST = [args.window]
-    PROX_MODES = ["one_side"]   # ✅ NEW
+    PROX_MODES = ["one_side"]
 
     SUMMARY_WIDE = os.path.join(OUT_BASE, "SUMMARY.by_celltype.wide.fcTop25Bottom25.tsv")
 
-    # stripe score tables (per celltype)
-    # Plot controls
     MIN_SET_SIZE_TO_SHOW = 1
     MAX_SETS_IN_PLOT = 25
     TOP_INTERSECTIONS = 60
     MIN_INTERSECTION_SIZE = args.min_intersection
 
-    # Overlap rule for merging intervals
-    TOUCH_COUNTS_AS_OVERLAP = True  # True: s <= cur_end counts as overlap; False: strict s < cur_end
+    # Within a gene and chromosome, merge intervals that overlap or touch.
+    TOUCH_COUNTS_AS_OVERLAP = True
 
-    # Output
     DPI = 200
 
 
-    # -----------------------------
-    # Helpers
-    # -----------------------------
+    # Read stripe coordinates and assign interval IDs.
     def normalize_celltype(s: str) -> str:
         return re.sub(r"_+", "_", str(s).strip().replace(" ", "_"))
 
@@ -103,7 +93,7 @@ def author_upset(args, output):
 
     def ct_pair_file_for_window_mode(window_bp: int, ct_norm: str, mode: str) -> str:
         """
-        New layout:
+        TOP25 input per cell type
           OUT_BASE/mode/window/gene_stripe_pairs.TOP25.{ct}.tsv
         """
         return os.path.join(
@@ -122,8 +112,8 @@ def author_upset(args, output):
 
     def load_stripe_positions6(ct_norm: str) -> pd.DataFrame:
         """
-        Need chr,pos1,pos2,chr2,pos3,pos4 (for one_side).
-        We assume stripe meta is first 11 cols; the first 6 positional columns are these.
+        Read chr, pos1, pos2, chr2, pos3 and pos4 for one-sided intervals.
+        The first six of the eleven annotation columns hold the coordinates.
         """
         spath = stripe_path_for_celltype(ct_norm)
         if not os.path.exists(spath):
@@ -136,7 +126,7 @@ def author_upset(args, output):
         stripe_meta = stripe_df.iloc[:, :11].copy()
         cols = {c.lower(): c for c in stripe_meta.columns}
 
-        # prefer explicit names, else fallback to first 6 cols
+        # Fall back to the first six columns if the coordinate fields are unnamed.
         def pick(cands, fallback_idx):
             for k in cands:
                 if k in cols:
@@ -163,13 +153,13 @@ def author_upset(args, output):
             "pos4": pd.to_numeric(stripe_meta[pos4_col], errors="coerce"),
         }, index=np.arange(stripe_meta.shape[0]))
 
-        pos = pos.dropna(subset=["chr","pos1","pos2","chr2","pos3","pos4"]).copy()
+        pos = pos.dropna(subset=["chr", "pos1", "pos2", "chr2", "pos3", "pos4"]).copy()
         pos["pos1"] = pos["pos1"].astype(np.int64)
         pos["pos2"] = pos["pos2"].astype(np.int64)
         pos["pos3"] = pos["pos3"].astype(np.int64)
         pos["pos4"] = pos["pos4"].astype(np.int64)
 
-        # ensure anchor order (pos1<=pos2) to make intervals consistent
+        # Order the anchor endpoints before extending the interval.
         swap = pos["pos1"] > pos["pos2"]
         if swap.any():
             tmp = pos.loc[swap, "pos1"].copy()
@@ -202,12 +192,15 @@ def author_upset(args, output):
 
     def one_side_interval(pos1, pos2, pos3, pos4, window):
         """
-        按你之前定义：
+        Extend the anchor in the direction of the stripe.
           - pos1 == pos3  -> (pos1, pos2+W)
           - pos2 == pos4  -> (pos1-W, pos2)
           - else fallback -> (pos1-W, pos2+W)
         """
-        pos1 = int(pos1); pos2 = int(pos2); pos3 = int(pos3); pos4 = int(pos4)
+        pos1 = int(pos1)
+        pos2 = int(pos2)
+        pos3 = int(pos3)
+        pos4 = int(pos4)
         w = int(window)
 
         if pos1 == pos3:
@@ -243,7 +236,7 @@ def author_upset(args, output):
         df["pos3"] = pos["pos3"].to_numpy(np.int64)
         df["pos4"] = pos["pos4"].to_numpy(np.int64)
 
-        df = df.dropna(subset=["pos1","pos2","chr"]).copy()
+        df = df.dropna(subset=["pos1", "pos2", "chr"]).copy()
 
         w = int(window_bp)
 
@@ -366,9 +359,7 @@ def author_upset(args, output):
         return pd.DataFrame(rows)
 
 
-    # -----------------------------
-    # Load filtered celltypes (from SUMMARY_WIDE)
-    # -----------------------------
+    # Cell types retained in the pair summary
     if not os.path.exists(SUMMARY_WIDE):
         raise FileNotFoundError(f"Missing SUMMARY_WIDE: {SUMMARY_WIDE}")
 
@@ -376,16 +367,14 @@ def author_upset(args, output):
     if "celltype" not in summary.columns:
         raise ValueError(f"SUMMARY_WIDE missing 'celltype'. Columns: {list(summary.columns)}")
 
-    summary = summary[pd.to_numeric(summary[f"n_top25_one_side_{args.window}"],errors="coerce").fillna(0)>0]
+    summary = summary[pd.to_numeric(summary[f"n_top25_one_side_{args.window}"], errors="coerce").fillna(0) > 0]
     celltypes_all = sorted({normalize_celltype(x) for x in summary["celltype"].dropna().tolist()})
     print(f"[INFO] Filtered celltypes from SUMMARY_WIDE: {len(celltypes_all)}")
 
-    # cache stripe meta per celltype (pos1,pos2,pos3,pos4) for one_side
+    # Cache coordinates by cell type.
     stripe_pos_cache = {}
 
-    # -----------------------------
-    # Main loop: mode x window
-    # -----------------------------
+    # Intersections by mode and window
     for mode in PROX_MODES:
         for window_bp in WINDOW_LIST:
             print("\n" + "=" * 100)
@@ -404,7 +393,7 @@ def author_upset(args, output):
             interval_parts = []
             raw_pairs_per_ct = {}
 
-            # collect intervals from all celltypes
+            # Collect TOP25 intervals across cell types.
             for ct in celltypes_all:
                 pairs = read_pairs_one_window_mode(ct, window_bp, mode)
                 raw_pairs_per_ct[ct] = int(pairs.shape[0])
@@ -439,7 +428,7 @@ def author_upset(args, output):
             intervals_all = assign_intervals_to_gene_clusters(intervals_all, clusters)
             print(f"[INFO] Intervals assigned to element_id: {intervals_all.shape[0]}")
 
-            # build per-celltype element sets
+            # One set of merged IDs per cell type
             ct_to_set = {}
             for ct, sub in intervals_all.groupby("celltype", sort=False):
                 ct_to_set[ct] = set(sub["element_id"].astype(str).tolist())
@@ -459,7 +448,7 @@ def author_upset(args, output):
             pretty_celltypes_kept = [pretty_celltype(ct) for ct in celltypes_kept]
             pretty_to_raw = {pretty_celltype(ct): ct for ct in celltypes_kept}
 
-            # pairwise overlap stats
+            # Pairwise overlap
             rows = []
             for i, a in enumerate(celltypes_kept):
                 for j in range(i + 1, len(celltypes_kept)):
@@ -480,7 +469,7 @@ def author_upset(args, output):
                 .to_csv(out_counts_tsv, sep="\t", index=False)
             print(f"[INFO] Saved pairwise overlap stats: {out_counts_tsv}")
 
-            # membership matrix
+            # UpSet membership
             all_elem = sorted(set().union(*ct_to_set.values()))
             mem = pd.DataFrame({"element_id": all_elem})
             for ct, pretty_ct in zip(celltypes_kept, pretty_celltypes_kept):
@@ -489,7 +478,7 @@ def author_upset(args, output):
             mem.to_csv(out_mem_tsv, sep="\t", index=False)
             print(f"[INFO] Saved membership matrix: {out_mem_tsv}")
 
-            # # UpSet + row-sum
+            # Intersection sizes
             from upsetplot import UpSet
 
             indicators = mem.set_index("element_id")[pretty_celltypes_kept].astype(bool)
@@ -517,7 +506,7 @@ def author_upset(args, output):
                 show_counts=True,
                 sort_by="cardinality",
                 sort_categories_by="cardinality",
-                intersection_plot_elements=15,   # 原来如果更大，就压缩它
+                intersection_plot_elements=15,
                 min_subset_size=MIN_INTERSECTION_SIZE,
                 element_size=12
             )
@@ -527,9 +516,7 @@ def author_upset(args, output):
             fig = plt.gcf()
             fig.set_size_inches(7, 6)
 
-            # ==============================
-            # ✅ Replace totals bars with RAW pair counts (same trick as your old code)
-            # ==============================
+            # Side bars count unmerged pairs. Intersections count merged IDs.
             ax_totals = axes.get("totals", None)
             ax_matrix = axes.get("matrix", None)
 
@@ -602,10 +589,10 @@ def author_upset(args, output):
 
     print("\n[DONE] All modes/windows processed.")
 
+
 def recompute_pairs(args, output):
-    # 3.对每个 celltype，找出“靠近 stripe 的基因–stripe 配对”，再按 stripe 高分组 vs 低分组比较基因表达 fold change，
-    # 最后取 FC 最高的前 25% 作为目标集合、最低的后 25% 作为背景集合。
-    # gene-stripe pair (Top25% FC vs Bottom25% FC) new one side
+    # Pair genes with nearby stripes within each cell type.
+    # Rank cells by stripe score, then rank pairs by expression fold change.
 
     import os
     import re
@@ -615,11 +602,9 @@ def recompute_pairs(args, output):
     import scipy.sparse as sp
     import scanpy as sc
 
-    # ============================================================
-    # Step 0. Parameters
-    # ============================================================
+    # Inputs and proximity window
     WINDOW_LIST = [args.window]
-    PROX_MODES = ["one_side"]  
+    PROX_MODES = ["one_side"]
 
     TENX_DIR = str(args.rna_10x)
     META_PATH = args.metadata
@@ -628,7 +613,7 @@ def recompute_pairs(args, output):
     OUT_BASE = str(output)
     os.makedirs(OUT_BASE, exist_ok=True)
 
-    # -------- grouping rule params ----------
+    # Cell groups for each stripe
     STRIPE_THRESH = 2.0
     MIN_TOP_N = 10
     MAX_TOP_FRAC = 0.30
@@ -636,17 +621,15 @@ def recompute_pairs(args, output):
     MIN_CELLS_PER_CT = 1
     MIN_STRIPES_ROWS = args.min_catalog_rows
 
-    # FC compute
+    # Fold change on the linear expression scale
     USE_EXPM1_FOR_FC = True
     EPS = 1e-8
 
-    # quantile cutoffs
+    # Pair quantiles within each cell type
     TOP_Q = 0.75
     BOT_Q = 0.25
 
-    # ============================================================
-    # Step 1. Helpers
-    # ============================================================
+    # Read gene positions and per-cell scores.
     def normalize_celltype(s):
         return re.sub(r"_+", "_", str(s).strip().replace(" ", "_"))
 
@@ -702,13 +685,13 @@ def recompute_pairs(args, output):
             "pos4": pd.to_numeric(meta_df[pos4_col], errors="coerce"),
         })
 
-        out = out.dropna(subset=["chr","pos1","pos2","chr2","pos3","pos4"]).copy()
+        out = out.dropna(subset=["chr", "pos1", "pos2", "chr2", "pos3", "pos4"]).copy()
         out["pos1"] = out["pos1"].astype(np.int64)
         out["pos2"] = out["pos2"].astype(np.int64)
         out["pos3"] = out["pos3"].astype(np.int64)
         out["pos4"] = out["pos4"].astype(np.int64)
 
-        # ✅ ensure interval order for pos1/pos2 (but do NOT swap pos3/pos4)
+        # Order the anchor endpoints only. The span determines the direction of extension.
         swap = out["pos1"] > out["pos2"]
         if swap.any():
             tmp = out.loc[swap, "pos1"].copy()
@@ -735,7 +718,7 @@ def recompute_pairs(args, output):
         out["start"] = pd.to_numeric(out[start_col], errors="coerce")
         out["end"] = pd.to_numeric(out[end_col], errors="coerce")
         out["strand"] = out[strand_col].astype(str)
-        out = out.dropna(subset=["gene","chr","start","end","strand"])
+        out = out.dropna(subset=["gene", "chr", "start", "end", "strand"])
 
         out["tss"] = np.where(
             out["strand"].str.strip().eq("+"),
@@ -743,7 +726,7 @@ def recompute_pairs(args, output):
             out["end"].astype(np.int64),
         ).astype(np.int64)
 
-        return out[["gene","chr","tss"]].drop_duplicates("gene")
+        return out[["gene", "chr", "tss"]].drop_duplicates("gene")
 
     def stripe_path_for_celltype(ct_norm: str) -> str:
         return stripe_score_path(args, ct_norm)
@@ -761,7 +744,7 @@ def recompute_pairs(args, output):
 
     def split_groups_by_threshold_and_cap(stripe_vec: np.ndarray):
         s = np.asarray(stripe_vec, float)
-        # The archive uses quicksort tie order, including at the bottom-group boundary.
+        # Ties at either boundary follow the archive-compatible quicksort order.
         order = np.argsort(-s, kind='quicksort')
         s_sorted = s[order]
         n = int(s_sorted.size)
@@ -796,6 +779,7 @@ def recompute_pairs(args, output):
         if x_top.size == 0 or x_bot.size == 0:
             return np.nan, np.nan, np.nan
 
+        # Undo log1p before averaging CP10k over each group, including zeros.
         if USE_EXPM1_FOR_FC:
             x_top = np.expm1(x_top)
             x_bot = np.expm1(x_bot)
@@ -805,17 +789,18 @@ def recompute_pairs(args, output):
         fc = (mean_top + EPS) / (mean_bot + EPS)
         return fc, mean_top, mean_bot
 
-    # ============================================================
-    # Proximity rules (3 modes)
-    # ============================================================
+    # TSS overlap with the search interval
     def one_side_interval(pos1, pos2, pos3, pos4, window):
         """
-        按你定义：
+        Extend the anchor in the direction of the stripe.
           - pos1 == pos3  -> (pos1, pos2+W)
           - pos2 == pos4  -> (pos1-W, pos2)
           - else fallback -> (pos1-W, pos2+W)
         """
-        pos1 = int(pos1); pos2 = int(pos2); pos3 = int(pos3); pos4 = int(pos4)
+        pos1 = int(pos1)
+        pos2 = int(pos2)
+        pos3 = int(pos3)
+        pos4 = int(pos4)
         w = int(window)
 
         if pos1 == pos3:
@@ -850,7 +835,7 @@ def recompute_pairs(args, output):
             e = pos2 + w
             s = np.maximum(s, 0)
             ok = (tss_g >= s) & (tss_g <= e)
-            # 用 d=min(|pos1-tss|,|pos2-tss|) 作为 dist_bp
+            # Report distance to the nearer anchor endpoint.
             d = np.minimum(np.abs(pos1 - tss_g), np.abs(pos2 - tss_g)).astype(np.int64)
             return ok, d
 
@@ -858,7 +843,7 @@ def recompute_pairs(args, output):
             s = pos1
             e = pos2
             ok = (tss_g >= s) & (tss_g <= e)
-            # dist：如果在区间内，记 0；否则记到最近边界距离（只是备用，ok外不会用）
+            # Distance is zero inside the anchor.
             d = np.zeros(pos1.shape[0], dtype=np.int64)
             return ok, d
 
@@ -868,15 +853,13 @@ def recompute_pairs(args, output):
             for i in range(pos1.shape[0]):
                 ss, ee = one_side_interval(pos1[i], pos2[i], pos3[i], pos4[i], w)
                 ok[i] = (tss_g >= ss) and (tss_g <= ee)
-                # dist 仍用到 anchor 的 min distance 方便比较
+                # Report distance to the anchor, even when the TSS lies in the extension.
                 d[i] = int(min(abs(int(pos1[i]) - tss_g), abs(int(pos2[i]) - tss_g)))
             return ok, d
 
         raise ValueError(f"Unknown mode={mode}")
 
-    # ============================================================
-    # Step 2. Core: collect ALL valid pairs
-    # ============================================================
+    # 1. Collect candidate pairs with valid expression fold changes.
     def collect_all_pairs_one_ct_one_window_one_mode(
         adata_ct: sc.AnnData,
         gene_tss: pd.DataFrame,
@@ -895,7 +878,8 @@ def recompute_pairs(args, output):
         else:
             stripe_scores = stripe_df.loc[:, [c for c in stripe_df.columns if c in adata_ct.obs_names]].apply(pd.to_numeric, errors="raise")
         stripe_pos6 = infer_stripe_6cols(stripe_meta)
-        if len(stripe_pos6)!=len(stripe_meta): raise ValueError("Invalid stripe coordinates; refusing shifted stripe_row indices")
+        if len(stripe_pos6) != len(stripe_meta):
+            raise ValueError("Invalid stripe coordinates; refusing shifted stripe_row indices")
 
         cell_barcodes = list(adata_ct.obs_names)
         cell_set = set(cell_barcodes)
@@ -904,7 +888,7 @@ def recompute_pairs(args, output):
             return pd.DataFrame(), {"status": "skip_no_matching_barcodes", "n_all_pairs": 0}
         stripe_scores = stripe_scores[use_cols]
 
-        # cache per-chr indices
+        # Index stripes by chromosome.
         chr_to_subidx = {}
         for c in pd.unique(stripe_pos6["chr"].values):
             chr_to_subidx[c] = np.where(stripe_pos6["chr"].values == c)[0]
@@ -958,7 +942,7 @@ def recompute_pairs(args, output):
 
                 pairs.append({
                     "celltype": ct_norm,
-                    "mode": mode,                  
+                    "mode": mode,
                     "window_bp": int(window),
 
                     "gene": g,
@@ -993,9 +977,7 @@ def recompute_pairs(args, output):
 
         return pair_df, {"status": "ok", "n_all_pairs": int(pair_df.shape[0])}
 
-    # ============================================================
-    # Step 3. Split by FC quantiles (Top25% / Bottom25%)
-    # ============================================================
+    # 2. Keep ties at both quartile cutoffs.
     def split_top_bottom_by_quantile(pair_df: pd.DataFrame, top_q: float = 0.75, bot_q: float = 0.25):
         if pair_df.empty:
             return pd.DataFrame(), pd.DataFrame(), {"q25": np.nan, "q75": np.nan}
@@ -1014,9 +996,7 @@ def recompute_pairs(args, output):
         info = {"q25": q25, "q75": q75, "n_top25": int(top_df.shape[0]), "n_bottom25": int(bot_df.shape[0])}
         return top_df, bot_df, info
 
-    # ============================================================
-    # Step 4. Main
-    # ============================================================
+    # 3. Load the RNA matrix and process each cell type.
     print("Step 4.1 Load 10x matrix ...")
     from threadpoolctl import threadpool_limits
     with threadpool_limits(limits=1):
@@ -1089,7 +1069,7 @@ def recompute_pairs(args, output):
                 adata_ct = adata_all[adata_all.obs["celltype"] == ct].copy()
                 n_cells = int(adata_ct.n_obs)
 
-                # outputs
+                # Output paths
                 out_top = os.path.join(out_dir_w, f"gene_stripe_pairs.TOP25.{ct_norm}.tsv")
                 out_bot = os.path.join(out_dir_w, f"background_pairs.BOTTOM25.{ct_norm}.tsv")
                 out_all = os.path.join(out_dir_w, f"ALL_valid_pairs.{ct_norm}.tsv")
@@ -1127,7 +1107,7 @@ def recompute_pairs(args, output):
                     })
                     continue
 
-                # ---- Step A: collect ALL valid pairs under (mode, window) ----
+                # Candidate pairs
                 all_pairs_df, infoA = collect_all_pairs_one_ct_one_window_one_mode(
                     adata_ct=adata_ct,
                     gene_tss=gene_tss,
@@ -1150,12 +1130,12 @@ def recompute_pairs(args, output):
 
                 all_pairs_df.to_csv(out_all, sep="\t", index=False)
 
-                # ---- Step B: split by FC quantiles ----
+                # TOP25 and BOTTOM25 by fold change
                 top25_df, bottom25_df, infoB = split_top_bottom_by_quantile(
                     all_pairs_df, top_q=TOP_Q, bot_q=BOT_Q
                 )
 
-                # ---- Step C: write outputs ----
+                # Write all three tables.
                 top25_df.to_csv(out_top, sep="\t", index=False)
                 bottom25_df.to_csv(out_bot, sep="\t", index=False)
 
@@ -1179,7 +1159,7 @@ def recompute_pairs(args, output):
                     f"q25={infoB.get('q25'):.3f} q75={infoB.get('q75'):.3f}"
                 )
 
-            # save per-(mode,window) runlog
+            # Counts for this window
             runlog_df_w = pd.DataFrame(window_runlog_rows)
             runlog_path_w = os.path.join(out_dir_w, f"RUNLOG.fcTop25Bottom25.mode_{mode}.window_{window}.tsv")
             runlog_df_w.to_csv(runlog_path_w, sep="\t", index=False)
@@ -1187,15 +1167,13 @@ def recompute_pairs(args, output):
 
             runlog_rows_all.extend(window_runlog_rows)
 
-    # save ALL runlog
+    # Counts across windows
     runlog_df_all = pd.DataFrame(runlog_rows_all)
     runlog_path_all = os.path.join(OUT_BASE, "RUNLOG.ALL_modes_windows_all_celltypes.fcTop25Bottom25.tsv")
     runlog_df_all.to_csv(runlog_path_all, sep="\t", index=False)
     print("Saved ALL runlog:", runlog_path_all)
 
-    # ============================================================
-    # Step 5. SUMMARY (wide): by celltype, includes mode + window
-    # ============================================================
+    # 4. Summarize pair counts by cell type, mode and window.
     SUMMARY_WIDE = os.path.join(OUT_BASE, "SUMMARY.by_celltype.wide.fcTop25Bottom25.tsv")
 
     kept = runlog_df_all.copy()
@@ -1217,7 +1195,7 @@ def recompute_pairs(args, output):
 
     summary_wide = pd.concat(wide_parts, axis=1).reset_index()
 
-    # ensure all columns exist
+    # Fill missing columns before reordering.
     for mode in PROX_MODES:
         for w in WINDOW_LIST:
             for metric in metrics:
@@ -1225,7 +1203,7 @@ def recompute_pairs(args, output):
                 if col not in summary_wide.columns:
                     summary_wide[col] = np.nan
 
-    # column order: metric -> mode -> window
+    # Order by metric, mode and window.
     fixed_cols = ["celltype"]
     other_cols = []
     for metric in metrics:
@@ -1242,6 +1220,7 @@ def recompute_pairs(args, output):
     print(summary_wide.head(30))
     print("\nDONE.")
 
+# Optional archive check for candidates and both FC tails
 def verify_author_pairs(output, reference_dir):
     """Compare the freshly generated 50 kb one-side tables with the archive."""
     import pandas as pd
