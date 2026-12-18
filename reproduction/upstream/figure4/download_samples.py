@@ -22,6 +22,16 @@ ROOT = PROJECT / 'data/processed/figure4'
 RAW = PROJECT / 'data/raw/figure4'
 
 def process(row):
+    for attempt in range(3):
+        result = download_sample(row)
+        if result["status"] == "complete" or result["error"].startswith("Existing raw source"):
+            return result
+        if attempt < 2:
+            time.sleep(5 * (attempt + 1))
+    return result
+
+
+def download_sample(row):
     acc = row['accession']
     raw = RAW / 'raw_pairs' / (acc + '.pairs.gz')
     region = ROOT / 'chr5_pairs' / (acc + '.tsv.gz')
@@ -53,6 +63,10 @@ def process(row):
                                 break
                         else:
                             raise ValueError('No allValidPairs.txt member in archive')
+            # Reject truncated gzip streams before treating a sample as cached.
+            with gzip.open(temp, "rb") as check:
+                while check.read(1024 * 1024):
+                    pass
             temp.replace(raw)
         count = cis5 = 0
         cols = None

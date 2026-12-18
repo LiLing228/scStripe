@@ -790,14 +790,13 @@ for mode in PROX_MODES:
         bg_cts = {extract_ct_from_filename(os.path.basename(fp), BG_TSV_TMPL) for fp in bg_files}
         bg_cts = {x for x in bg_cts if x is not None}
 
-        cts = sorted(fg_cts | bg_cts)
+        cts = sorted((fg_cts | bg_cts) & set(selected_celltypes))
 
         print("\n" + "="*120)
         print(f"[MODE] {mode} | [WINDOW] {window} | ct_total={len(cts)} | fg_ct={len(fg_cts)} | bg_ct={len(bg_cts)}")
         print("="*120)
         print("[INFO] SHIFT: stripe_pos1 -=1, stripe_pos3 -=1 (pos2/pos4 unchanged)")
         print(f"[INFO] SLICE: interval -> {SLICE_BP}bp bins BEFORE dedup")
-        print(f"[INFO] CROSS_DEDUP_POLICY = {CROSS_DEDUP_POLICY}")
         print("[INFO] ANCHOR: use full [pos1,pos2] region (no center±10kb)")
         print("[INFO] DISTAL: directional one-sided 20kb towards stripe interior")
         print("       if pos1==pos3 => distal=pos4, [distal-20kb, distal]")
@@ -1688,6 +1687,18 @@ print("\n[PREVIEW] summary head:")
 print(summary_df.head(30))'''
 
 
+def eligible_celltypes(pairs_root):
+    """Use every type with TOP25 pairs in the one-sided 50 kb analysis."""
+    import pandas as pd
+
+    summary = pd.read_csv(pairs_root / 'SUMMARY.by_celltype.wide.fcTop25Bottom25.tsv', sep='\t')
+    selected = summary.loc[summary['n_top25_one_side_50000'] > 0, 'celltype']
+    types = list(dict.fromkeys(selected.astype(str)))
+    if not types:
+        raise ValueError('No eligible cell types in the 6f summary')
+    return types
+
+
 # Prepare BED intervals from 6f, run HOMER and annotate the mapped genes.
 def recompute_motifs(args, output):
     import subprocess, shutil, json, hashlib
@@ -1698,16 +1709,11 @@ def recompute_motifs(args, output):
     env['PATH'] = str(homer.parent) + ':' + env.get('PATH', '')
     check = 'p<-c("JASPAR2022","TFBSTools","org.Mm.eg.db","AnnotationDbi","data.table","stringr");m<-p[!vapply(p,requireNamespace,logical(1),quietly=TRUE)];if(length(m))stop(paste("Missing R packages:",paste(m,collapse=", ")))'
     subprocess.run([str(rscript), '--vanilla', '-e', check], check=True, env=env)
-    summary = pd.read_csv(args.pairs_root / 'SUMMARY.by_celltype.wide.fcTop25Bottom25.tsv', sep='\t')
-    count_col = 'n_top25_one_side_50000'
-    types = list(dict.fromkeys(summary.loc[summary[count_col] > 0, 'celltype'].astype(str)))
-    # Exclude epiblast and PS from the 6f cell types used for enrichment.
-    types = [ct for ct in types if ct.strip().replace(' ', '_').casefold() != 'epiblast_and_ps']
-    if not types:
-        raise ValueError('No eligible cell types in the 6f summary')
+    types = eligible_celltypes(args.pairs_root)
     args.celltypes = tuple(types)
-    # Keep the current 6f tables apart from earlier HOMER runs.
-    working = output / 'upstream_15types_no_epiblast'
+    print(f"6g: {len(types)} eligible types from 6f: {', '.join(types)}", flush=True)
+    # Isolate this cohort from earlier runs that explicitly excluded cell types.
+    working = output / 'upstream_from_6f'
     target = working / 'one_side/50000'
     target.mkdir(parents=True, exist_ok=True)
     provenance = []
@@ -1720,9 +1726,8 @@ def recompute_motifs(args, output):
     (output / 'pair_input_provenance.json').write_text(json.dumps(provenance, indent=2))
     # Restrict BED generation to cell types in the current summary.
     bed_code = BED_SOURCE.replace(AUTHOR_BASE, escaped_path(working))
-    bed_code = bed_code.replace('        print(f"[INFO] CROSS_DEDUP_POLICY = {CROSS_DEDUP_POLICY}")\n', '')
-    bed_code = bed_code.replace('cts = sorted(fg_cts | bg_cts)', 'cts = sorted(set(fg_cts | bg_cts) & ' + repr(set(types)) + ')')
-    exec(compile(bed_code, 'author_BED', 'exec'), {'__name__': '__main__'})
+    exec(compile(bed_code, 'author_BED', 'exec'),
+         {'__name__': '__main__', 'selected_celltypes': types})
     hbase = working / 'homer_from_pairs_per_ct_3beds_200bp_anchorall_distalenddirection'
 
     # Use the matched BOTTOM25 intervals as background for each cell type.
@@ -1741,6 +1746,10 @@ def recompute_motifs(args, output):
                      '-size', 'given', '-mask', '-len', '8,10,12', '-p', str(args.threads)],
                     check=True, env=env, stdout=log, stderr=subprocess.STDOUT,
                 )
+
+            known = dest / 'knownResults.txt'
+            if not known.is_file() or not known.stat().st_size:
+                raise RuntimeError(f"Missing HOMER results for {ct} {tag}. See {dest / 'run.log'}")
 
     rfile = output / 'author_motif_mapping.R'
     rfile.write_text(

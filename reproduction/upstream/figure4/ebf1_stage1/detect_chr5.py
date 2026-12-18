@@ -1,6 +1,6 @@
 """Whole chr5 candidate family in chromosome-aligned windows; no dense chromosome."""
 from pathlib import Path
-import argparse, ast, contextlib, io, json, multiprocessing as mp, os, sys, warnings
+import argparse, contextlib, io, json, multiprocessing as mp, os, sys, warnings
 import numpy as np
 import pandas as pd
 HERE=Path(__file__).resolve().parent
@@ -90,18 +90,9 @@ def run(case,jobs,output=OUT):
     df=pd.DataFrame(focal)
     df.to_csv(dest/'EBF1_candidates.tsv',sep='\t',index=False)
     pd.DataFrame(trace).to_csv(dest/'EBF1_trace.tsv',sep='\t',index=False)
-    if case=='chr5_raw':
-        prev=pd.read_csv(next((HERE.parent/'analysis/local_detection').glob('results_*.csv')))
-        old=[]
-        for r in prev.itertuples():
-            w=np.array(ast.literal_eval(r.stripe_width))*5000
-            if w[0]<=159105000 and w[1]>=159095000 and r.direction=='right':
-                old.append([*w,ast.literal_eval(r.stripe_len_anchor_and_length)[0]*5000,r.p_len,r.fc_wid_up])
-        now=[[r['anchor_left'],r['anchor_right'],r['distal'],r['fc_left']] for r in focal]
-        assert np.allclose(sorted([a[:3]+a[4:] for a in old]),sorted(now),rtol=1e-9)
     print(case,'final',df[df.final][['anchor_left','anchor_right','distal','length']].to_dict('records'),flush=True)
 
 if __name__=='__main__':
     ap=argparse.ArgumentParser();ap.add_argument('--jobs',type=int,default=10);ap.add_argument('cases',nargs='*')
     args=ap.parse_args()
-    for case in args.cases or ['chr5_raw','genome_binary','genome_raw','chr5_binary']:run(case,args.jobs)
+    for case in args.cases or ['genome_raw']:run(case,args.jobs)

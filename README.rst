@@ -5,6 +5,21 @@ scStripe
 A toolkit for stripe detection and analysis in single-cell Hi-C (scHi-C) data. 
 --------------------------------------------------------------------
 
+Figures 4a–f, 5a–c and 6e–g from public data
+############################################
+
+For the figure workflow, start in the **reproduction** directory. The toolkit
+installation further down this page is separate.
+
+.. code-block:: bash
+
+   git clone --branch public-data-reproduction --single-branch https://github.com/shengfu728/scStripe_f456.git
+   cd scStripe_f456/reproduction
+
+Follow the `public data guide <reproduction/PUBLIC_REBUILD.md>`_ for the
+two Python 3.10 environments, HOMER, R and the complete run. The
+`figure notes <reproduction/README.md>`_ describe the analysis and outputs.
+
 Contents
 ########
 * Introduction

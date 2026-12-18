@@ -4,6 +4,17 @@ The scripts cover the EBF1 locus in GM12878 (4a–f), cell types in the
 HiRES mouse embryo (5a–c), and gene expression and motif enrichment at
 HiRES stripes (6e–g).
 
+## Start here
+
+```bash
+git clone --branch public-data-reproduction --single-branch https://github.com/shengfu728/scStripe_f456.git
+cd scStripe_f456/reproduction
+```
+
+If the branch is already checked out, run `cd reproduction` from the clone root.
+For the full analysis follow [Install and run from public data](PUBLIC_REBUILD.md#install).
+The commands below assume this directory contains `build_public.py`.
+
 | Starting point | Entry point | Guide |
 | --- | --- | --- |
 | Public contacts and RNA counts | `build_public.py` | [Download, score and plot](PUBLIC_REBUILD.md) |
@@ -16,7 +27,7 @@ the inputs and runs 6g after 6f. The demo covers 4 through 6f.
 ## Quick start
 
 Use Python 3.10. On Windows use Linux through WSL2 for the scientific Python
-dependencies. Run from the repository directory:
+dependencies. Run in `reproduction/`.
 
 ```bash
 python3.10 -m venv .venv
@@ -201,8 +212,9 @@ and chromosome. The side bars show original pair counts.
 
 Use TOP25 pairs as foreground and BOTTOM25 pairs as background. The full
 run takes cell types with TOP25 pairs from the 50 kb one-sided summary
-and excludes Epiblast and PS. HOMER tests anchors and distal ends. The
-heatmaps show distal ends only.
+including Epiblast and PS whenever it qualifies. The number of types
+depends on the detected stripes and pairs. HOMER tests anchors and distal
+ends. The heatmaps show distal ends only.
 
 All three views require a mapped gene and q ≤ 0.05 for row selection.
 `ExprFilter_inCelltype` also requires expression in at least 10% of cells

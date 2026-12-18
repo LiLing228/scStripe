@@ -1,10 +1,4 @@
-"""Reproduce the selected EBF1 Figure 4a-f workflow on a Linux server.
-
-Layout: <project>/code/figure4_blue (this directory),
-        <project>/data/raw/figure4 (source pairs),
-        <project>/data/processed/figure4 (audits and generated cache),
-        <project>/results/figure4_blue (scores and figures).
-"""
+"""GM12878 contact preparation for make_inputs.py and build_public.py."""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +13,6 @@ CODE = Path(__file__).resolve().parent
 PROJECT = Path(os.environ.get("SCSTRIPE_BASE", CODE.parent.parent)).resolve()
 RAW = PROJECT / "data/raw/figure4"
 DATA = PROJECT / "data/processed/figure4"
-RESULTS = PROJECT / "results/figure4_blue"
 STAGE = DATA / "stage1"
 LOGS = PROJECT / "logs/figure4_blue"
 sys.path.insert(0, str(CODE / "ebf1_stage1"))
@@ -113,21 +106,19 @@ def extract() -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=["download", "prepare", "balance", "detect", "extract",
-                                          "annotations", "tracks", "score", "plot", "blue", "all"])
-    parser.add_argument("--core-python", default=sys.executable,
-                        help="Python for stripe detection; defaults to current interpreter")
-    parser.add_argument("--jobs", type=int, default=4, help="Parallel source downloads")
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="For Figure 4 plots use build_public.py all --dataset figure4 with --upstream-python.")
+    steps = ["download", "prepare", "balance", "detect", "extract"]
+    parser.add_argument("stage", choices=[*steps, "all"])
+    parser.add_argument("--core-python", default=sys.executable)
+    parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    os.environ["SCSTRIPE_JOBS"] = str(args.jobs)
     DATA.mkdir(parents=True, exist_ok=True)
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    if args.stage == "all":
-        stages = ["prepare", "balance", "detect", "extract", "annotations", "score", "tracks", "plot"]
-    elif args.stage == "blue":
-        stages = ["extract", "annotations", "score", "tracks", "plot"]
-    else:
-        stages = [args.stage]
+    stages = steps if args.stage == "all" else [args.stage]
     for stage in stages:
         if stage == "download":
             execute(stage, [sys.executable, str(CODE / "download_samples.py"), "--jobs", str(args.jobs)])
@@ -137,21 +128,9 @@ def main() -> None:
             balance()
         elif stage == "detect":
             execute(stage, [args.core_python, str(CODE / "ebf1_stage1/detect_chr5.py"),
-                            "--jobs", os.environ.get("SCSTRIPE_DETECT_JOBS", "8"), "genome_raw"])
+                            "--jobs", os.environ.get("SCSTRIPE_DETECT_JOBS", str(args.jobs)), "genome_raw"])
         elif stage == "extract":
             extract()
-        elif stage == "annotations":
-            execute(stage, [sys.executable, str(CODE / "recover_abc_annotations.py"), "--download"])
-        elif stage == "tracks":
-            execute(stage, [sys.executable, str(CODE / "extract_tracks.py")])
-        elif stage == "score":
-            execute(stage, [sys.executable, str(CODE / "score_blue.py")])
-        elif stage == "plot":
-            execute("plot_af", [sys.executable, str(CODE / "plot_blue.py"),
-                                "--recomputed", "--analysis-dir", str(RESULTS),
-                                "--grouping-dir", str(RESULTS)])
-            execute("plot_ef", [sys.executable, str(CODE / "plot_ef.py"),
-                                "--analysis-dir", str(RESULTS)])
         print("Completed", stage, flush=True)
 
 

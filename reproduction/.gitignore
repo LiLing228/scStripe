@@ -9,3 +9,4 @@ local*.json
 
 .venv-upstream/
 public_run/
+.tools/

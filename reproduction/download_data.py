@@ -2,6 +2,10 @@
 """Download public inputs and convert them to the formats used by this repository."""
 import argparse
 import csv
+import gzip
+import http.client
+import re
+import time
 import shutil
 import subprocess
 from pathlib import Path
@@ -53,10 +57,25 @@ def downloads(profile, root):
     raise ValueError(profile)
 
 
-def download(url, target):
+def download(url, target, *, validate=None):
+    """Retry transient failures. Only publish a complete, validated file."""
     if target.is_file() and target.stat().st_size:
-        print(f"Existing: {target}", flush=True)
+        if validate:
+            validate(target)
+        print(f"Existing: {target}")
         return
+    for attempt in range(3):
+        try:
+            _transfer(url, target, validate)
+            return
+        except (OSError, EOFError, http.client.HTTPException) as exc:
+            if attempt == 2 or getattr(exc, "errno", None) in (13, 28, 122):
+                raise
+            print(f"Retrying {target.name} after {exc}", flush=True)
+            time.sleep(5 * (attempt + 1))
+
+
+def _transfer(url, target, validate):
     target.parent.mkdir(parents=True, exist_ok=True)
     print(f"Downloading {url} -> {target}", flush=True)
     req = Request(url, headers={"User-Agent": "scStripe-figure-reproduction/1.0"})
@@ -72,7 +91,57 @@ def download(url, target):
         received = part.stat().st_size
         if received == 0 or (size and received != int(size)):
             raise OSError(f"Incomplete file: {target} ({received} bytes)")
+        if validate:
+            validate(part)
         part.replace(target)
+
+
+def normalize_metadata(table):
+    """GEO uses Celltype. The analysis and prepared TSVs use Cell type."""
+    if "Celltype" in table:
+        if "Cell type" in table:
+            if not table["Cell type"].equals(table["Celltype"]):
+                raise ValueError("Conflicting Celltype and Cell type columns")
+            table = table.drop(columns="Celltype")
+        else:
+            table = table.rename(columns={"Celltype": "Cell type"})
+    required = {"Cellname", "Cell type", "Stage", "Cellcycle phase"}
+    missing = required.difference(table.columns)
+    if missing:
+        raise ValueError(f"Metadata lacks columns: {sorted(missing)}")
+    cells = table["Cellname"]
+    if table.empty or cells.duplicated().any() or not cells.str.fullmatch(
+            r"[A-Za-z0-9_.-]+", na=False).all():
+        raise ValueError("Missing, repeated or invalid HiRES barcodes")
+    labels = table["Cell type"].str.strip().str.replace(r"\s+", "_", regex=True)
+    if not labels.str.fullmatch(r"[A-Za-z0-9_.-]+", na=False).all() or labels.isin([".", ".."]).any():
+        raise ValueError("Missing or invalid HiRES cell type")
+    return table
+
+
+def validate_hires(hires, celltype):
+    """Check the two small GEO inputs before fetching the contact archive."""
+    import pandas as pd
+
+    table = pd.read_csv(hires / (METADATA + ".tsv"), sep="\t", dtype=str)
+    if "Cell type" not in table:
+        raise ValueError("Cached metadata needs 'Cell type'. Use a fresh work directory.")
+    table = normalize_metadata(table)
+    labels = table["Cell type"].str.strip().str.replace(r"\s+", "_", regex=True)
+    if celltype not in set(labels):
+        raise ValueError(f"Missing Figure 6e cell type: {celltype}")
+    with gzip.open(hires / RNA, "rt") as stream:
+        reader = csv.reader(stream, delimiter="\t")
+        header = next(reader, [])
+        first = next(reader, [])
+    barcodes = header[1:]
+    if not barcodes or len(first) != len(header) or len(set(barcodes)) != len(barcodes):
+        raise ValueError("Invalid HiRES RNA header or first row")
+    diff = set(barcodes).symmetric_difference(table["Cellname"])
+    if diff:
+        raise ValueError(f"RNA and metadata barcodes differ ({len(diff)}): {sorted(diff)[:5]}")
+    print(f"HiRES: {len(table)} matched barcodes, {labels.nunique()} types, "
+          f"{(labels == celltype).sum()} {celltype} cells", flush=True)
 
 
 def prepare_hires(root, section):
@@ -86,9 +155,7 @@ def prepare_hires(root, section):
             print(f"Existing: {dest}")
         else:
             annotations = pd.read_excel(hires / (METADATA + ".xlsx"), dtype={"Cellname": str})
-            required = {"Cellname", "Cell type"}
-            if not required.issubset(annotations.columns):
-                raise ValueError(f"Metadata lacks columns: {sorted(required - set(annotations.columns))}")
+            annotations = normalize_metadata(annotations)
             with TemporaryDirectory(prefix=".metadata-", dir=hires) as folder:
                 temp = Path(folder) / dest.name
                 annotations.to_csv(temp, sep="\t", index=False)

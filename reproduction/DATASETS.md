@@ -3,8 +3,8 @@
 To start with public contact files, follow [Public-data rebuild](PUBLIC_REBUILD.md).
 The instructions below also support running on existing prepared inputs.
 
-Run the commands from the repository root after installing the Python environment
-in [README.md](README.md). The release includes a download script and the accession
+Run these commands in `reproduction/` with the plotting environment activated
+(`source .venv/bin/activate`) after [installation](PUBLIC_REBUILD.md#install). The release includes a download script and the accession
 list. Real data files are obtained separately.
 
 ## Public downloads
@@ -21,7 +21,7 @@ If you use a different data directory, update the JSON paths as well.
 | `fig4-tracks` | GM12878 hg38 H3K27ac, CTCF and RAD21 signal tracks (bigWig). These public tracks are substitutes for the corresponding source figure tracks. | [4DN H3K27ac](https://data.4dnucleome.org/files-processed/4DNFIQOVR1Q3/), [4DN CTCF](https://data.4dnucleome.org/files-processed/4DNFIRPH78IF/), [4DN RAD21](https://data.4dnucleome.org/files-processed/4DNFIC7WS3LO/) |
 | `fig4-pairs` | Raw human GM12878 single-cell contact files for the 810 accessions in [the packaged manifest](configs/fig4_geo_samples.tsv). The target figure uses the 758 retained cells. | [GEO GSE281150 and subseries](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE281150) |
 | `hires-all-contacts` | Full HiRES GEO contact archive. Optional for upstream score generation or a different cohort. | [GEO GSE223917](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE223917) |
-| `mm10-annotation` | mm10 chromosome sizes and UCSC refGene table. Optional starting material for a replacement 6f annotation. | [UCSC mm10 sizes](https://hgdownload.soe.ucsc.edu/goldenPath/mm10/bigZips/mm10.chrom.sizes), [UCSC mm10 refGene](https://hgdownload.soe.ucsc.edu/goldenPath/mm10/database/refGene.txt.gz) |
+| `mm10-annotation` | mm10 chromosome sizes and UCSC refGene table. For custom data only. The public build uses GENCODE M19 for 6f. | [UCSC mm10 sizes](https://hgdownload.soe.ucsc.edu/goldenPath/mm10/bigZips/mm10.chrom.sizes), [UCSC mm10 refGene](https://hgdownload.soe.ucsc.edu/goldenPath/mm10/database/refGene.txt.gz) |
 
 ### HiRES for Figures 5 and 6
 
@@ -31,7 +31,7 @@ python download_data.py prepare-hires
 python download_data.py download fig6e-contacts
 ```
 
-`prepare-hires` writes the annotation TSV and a gene-by-cell Matrix Market
+`prepare-hires` maps the GEO column `Celltype` to `Cell type` and writes the annotation TSV and a gene-by-cell Matrix Market
 directory while preserving the order and values of the UMI table. Use
 `prepare-hires --section metadata` to prepare just the annotation TSV.
 The four direct contact downloads are for the example release cohort
@@ -75,7 +75,7 @@ python prepare_inputs.py figure4 \
 
 ## Additional prepared inputs
 
-Paths below are relative to the repository root. Add the exact intermediates
+Paths below are relative to `reproduction/`. Add the exact intermediates
 for the archived figures, or provide compatible inputs and record how they
 were produced. Compatible inputs can change the resulting plots.
 
