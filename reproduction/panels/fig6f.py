@@ -67,7 +67,7 @@ def author_upset(args, output):
 
     MIN_SET_SIZE_TO_SHOW = 1
     MAX_SETS_IN_PLOT = 25
-    TOP_INTERSECTIONS = 60
+    TOP_INTERSECTIONS = 21
     MIN_INTERSECTION_SIZE = args.min_intersection
 
     # Within a gene and chromosome, merge intervals that overlap or touch.

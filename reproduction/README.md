@@ -178,16 +178,19 @@ The separate `cell_map` option only translates cell IDs.
   binary stripes in `ad.raw`. For each cell type, keep up to ten stripes
   with positive log fold change and adjusted P < 0.05, ordered by adjusted
   P. The heatmap displays scaled log-normalized values from −2 to 2 in
-  steps of 0.5. With a marker reference, membership is checked before
-  applying the archived order.
+  steps of 0.5. Matched cells retain the input matrix column order before
+  grouping by cell type. With a marker reference, membership is checked
+  before applying the archived order.
 - **5b** uses one stripe UMAP for population, cell cycle and developmental
   stage. All views rotate 180° around the center of the full embedding.
 - **5c** compares 35 RNA PCs with 20 RNA plus 15 stripe PCs. RNA alone
   uses the cells retained by RNA filtering. The joint analysis uses the
   intersection. Both runs use the same grid of 30 or 35 neighbors and
   Louvain resolution 1.5 or 2.0. The summary plot uses the setting with
-  the highest joint ARI and rotates only the RNA panel. The saved
-  embeddings in 5b and 5c retain their original coordinates.
+  the highest joint ARI and rotates only the RNA panel. Both panels share
+  the cell-type colors from 5b and a single legend. ARI compares Louvain
+  clusters with cell-type annotations. The saved embeddings in 5b and 5c
+  retain their original coordinates.
 
 ## Figure 6e–f | Cell groups and gene–stripe pairs
 
@@ -206,7 +209,8 @@ groups after reversing log1p, adding 1e-8 to each mean. Within each cell
 type, TOP25 and BOTTOM25 refer to **pairs** at or above the 75th percentile
 and at or below the 25th percentile of fold change. Ties at the cutoffs
 are included. UpSet intersections use merged intervals for the same gene
-and chromosome. The side bars show original pair counts.
+and chromosome. The plot shows up to 21 of the largest intersections
+that meet the minimum size. The side bars show original pair counts.
 
 ## Figure 6g
 
@@ -217,6 +221,8 @@ depends on the detected stripes and pairs. HOMER tests anchors and distal
 ends. The heatmaps show distal ends only.
 
 All three views require a mapped gene and q ≤ 0.05 for row selection.
+Each HOMER results table must contain the adjusted `q-value (Benjamini)`
+column. A missing column stops the analysis.
 `ExprFilter_inCelltype` also requires expression in at least 10% of cells
 of that type. `ExprFilter_ALLcells` applies the same cutoff across cells.
 `NoExprFilter_mappedGeneOnly` omits the expression cutoff. Each motif is

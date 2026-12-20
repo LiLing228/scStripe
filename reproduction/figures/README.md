@@ -2,9 +2,9 @@
 
 Figures from Li et al., [*Regulatory-scale stripe analysis from single-cell Hi-C with scStripe*](https://doi.org/10.64898/2026.09.16.751930). Cropped from the supplied manuscript on pages 30–32 and included with permission.
 
-## Figure 4
+## Figure 4a–f
 
-![Figure 4. EBF1-anchored stripe configurations](figure4.png)
+![Figure 4a–f. EBF1-anchored stripe configurations](figure4.png)
 
 ## Figure 5
 

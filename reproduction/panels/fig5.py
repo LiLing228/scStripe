@@ -219,7 +219,8 @@ def figure_a_nosub(score_path: Path, metadata_path: Path, out: Path, reference_p
     scores.index = scores.index.str.replace(r"^stripe[_-]", "", regex=True)
     md = pd.read_csv(metadata_path, sep="\t").set_index("Cellname")
     md["Cell.type"] = md["Cell type"].str.replace(" ", "_", regex=False)
-    common_cells = list(set(scores.columns) & set(md.index))
+    # Preserve matrix column order for both single-panel and full runs.
+    common_cells = scores.columns.intersection(md.index, sort=False)
     scores = scores[common_cells]
     # Binarize each stripe at its median across matched cells.
     binary = scores.gt(scores.median(axis=1), axis=0).astype(int)
@@ -563,6 +564,14 @@ def figure_c(rna_path, metadata_path, out, min_features=2500, min_cells=300,
 
 
 def plot_figure_c(rna, joint, rna_ari: float, joint_ari: float, out: Path) -> None:
+    # Use one cell-type key across both cohorts, including RNA-only cells.
+    present = set(rna.obs["celltype"].astype(str)) | set(joint.obs["celltype"].astype(str))
+    order = [ct for ct in AUTHOR_CELLTYPE_ORDER if ct in present]
+    order += sorted(present.difference(order))
+    palette = dict(AUTHOR_5B_CELLTYPE_COLORS)
+    for ct, color in zip(order, sns.color_palette("tab20", len(order))):
+        palette.setdefault(ct, color)
+
     fig, axes = plt.subplots(1, 2, figsize=(6, 3))
     for ax, adata, ari, title in zip(axes, (rna, joint), (rna_ari, joint_ari),
                                      ("RNA", "RNA + stripe")):
@@ -571,9 +580,13 @@ def plot_figure_c(rna, joint, rna_ari: float, joint_ari: float, out: Path) -> No
             # Rotate the RNA panel for display.
             coords = np.asarray(coords, dtype=float)
             coords = coords.min(axis=0) + coords.max(axis=0) - coords
-        labels = adata.obs.louvain.astype(str)
-        order = sorted(labels.unique(), key=int)
-        palette = dict(zip(order, sns.color_palette("tab20", len(order))))
+        labels = adata.obs["celltype"].astype(str)
         plot_groups(ax, coords, labels, palette, f"{title} | ARI = {ari:.3f}",
                     size=5, order=order)
+    handles = [Line2D([], [], marker="o", linestyle="none", markersize=5,
+                      markerfacecolor=palette[ct], markeredgecolor="none",
+                      label=author_display_label(ct)) for ct in order]
+    fig.legend(handles=handles, title="Cell types", loc="center left",
+               bbox_to_anchor=(1, 0.5), ncol=2 if len(order) > 12 else 1,
+               frameon=False, fontsize=7, handletextpad=0.4, columnspacing=1)
     savefig(fig, out / "figure5c")

@@ -8,6 +8,14 @@ sys.dont_write_bytecode = True
 for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
     os.environ[key] = '1'
 
+def benjamini_column(columns, path):
+    """Require the adjusted HOMER statistic in both Python readers."""
+    matches = [col for col in columns if col.strip().lower() == "q-value (benjamini)"]
+    if len(matches) != 1:
+        raise ValueError(f"{path}: expected one 'q-value (Benjamini)' column, got {list(columns)}")
+    return matches[0]
+
+
 # Figure 6g. Motif enrichment at stripe distal ends
 def author_motif_heatmaps(args, output):
     # Compare mapped motifs with expression measured within cell type or across cells.
@@ -88,8 +96,6 @@ def author_motif_heatmaps(args, output):
     PLOT_NO_CLUSTER = True
     PLOT_CLUSTER = False
 
-    PVAL_COL_PREFERRED = "q-value (Benjamini)"
-
     # Accepted column names for mapped mouse genes
     MAPPED_GENE_COL_CANDIDATES = [
         "mapped_gene_best",
@@ -161,22 +167,12 @@ def author_motif_heatmaps(args, output):
         ct = str(ct).replace("_", " ")
         return ct[:1].upper() + ct[1:]
 
-    def find_pval_col(df: pd.DataFrame) -> str:
-        if PVAL_COL_PREFERRED in df.columns:
-            return PVAL_COL_PREFERRED
-        cols_low = {c.lower(): c for c in df.columns}
-        for key, orig in cols_low.items():
-            k = key.strip()
-            if ("q-value" in k) or ("p-value" in k) or (k in ["q", "p"]):
-                return orig
-        raise ValueError(f"Cannot find p/q-value column. Columns={list(df.columns)}")
-
     def load_knownResults_motif_to_q_all(fp: str) -> pd.Series:
         df = pd.read_csv(fp, sep="\t", dtype=str)
         if "Motif Name" not in df.columns:
             raise ValueError(f"[{fp}] Missing 'Motif Name'. Columns={list(df.columns)}")
 
-        qcol = find_pval_col(df)
+        qcol = benjamini_column(df.columns, fp)
         df = df.rename(columns={qcol: "qval_raw"}).copy()
         df["qval_raw"] = pd.to_numeric(df["qval_raw"], errors="coerce")
         df = df.dropna(subset=["qval_raw"]).copy()
@@ -380,11 +376,7 @@ def author_motif_heatmaps(args, output):
                         fp = knownresults_path(HOMER_BASE, mode, window, ct, TAG)
                         if not os.path.exists(fp):
                             continue
-                        try:
-                            q_all = load_knownResults_motif_to_q_all(fp)
-                        except Exception as e:
-                            print(f"[WARN] Failed parsing {fp}: {type(e).__name__}: {e}")
-                            continue
+                        q_all = load_knownResults_motif_to_q_all(fp)
                         motif_to_qALL_by_ct[ct] = q_all
                         used_cts.append(ct)
 
@@ -913,7 +905,6 @@ GENE_LIST_PATH <- "__RNA_GENES__"
 # PARAMETERS
 # ============================================================
 Q_CUTOFF <- 0.05
-PVAL_COL_PREFERRED <- "q-value (Benjamini)"
 
 # ✅ 3 modes (必须和 bash 输出的目录一致：mode_<mode>)
 PROX_MODES <- c("one_side")
@@ -991,14 +982,6 @@ knownresults_path <- function(base, mode, window, celltype, tag) {
             "knownResults.txt")
 }
 
-find_pval_col <- function(dt) {
-  cn <- names(dt)
-  if (PVAL_COL_PREFERRED %in% cn) return(PVAL_COL_PREFERRED)
-  cn_low <- tolower(cn)
-  hit <- which(grepl("q-value", cn_low) | grepl("p-value", cn_low) | cn_low %in% c("q", "p"))
-  if (length(hit) >= 1) return(cn[hit[1]])
-  stop(sprintf("Cannot find p/q-value column. Columns=%s", paste(cn, collapse=",")))
-}
 
 extract_tf_token_from_homer_name <- function(motif_name) {
   x <- trimws(as.character(motif_name))
@@ -1195,7 +1178,11 @@ read_sig_from_knownresults <- function(fp, q_cutoff) {
   dt <- fread(fp, sep = "\t", header = TRUE, data.table = TRUE, showProgress = FALSE)
   if (!("Motif Name" %in% names(dt))) stop(sprintf("[%s] Missing 'Motif Name'", fp))
 
-  qcol <- find_pval_col(dt)
+  qcol <- names(dt)[tolower(trimws(names(dt))) == "q-value (benjamini)"]
+  if (length(qcol) != 1L) {
+    stop(sprintf("[%s] Expected one 'q-value (Benjamini)' column, got %s",
+                 fp, paste(names(dt), collapse = ", ")))
+  }
   dt[, qval := suppressWarnings(as.numeric(get(qcol)))]
   dt <- dt[!is.na(qval)]
   dt[, tf_token_raw := extract_tf_token_from_homer_name(`Motif Name`)]
@@ -1237,13 +1224,7 @@ for (mode in modes_use) {
         fp <- knownresults_path(HOMER_BASE, mode, window, ct, tag)
         if (!file.exists(fp)) next
 
-        sig_dt <- tryCatch(
-          read_sig_from_knownresults(fp, Q_CUTOFF),
-          error = function(e) {
-            message(sprintf("[WARN] parse failed: %s | %s", fp, e$message))
-            NULL
-          }
-        )
+        sig_dt <- read_sig_from_knownresults(fp, Q_CUTOFF)
         if (is.null(sig_dt) || nrow(sig_dt) == 0) next
 
         # add meta columns
@@ -1333,7 +1314,6 @@ META_PATH = "__METADATA__"
 # ============================================================
 HOMER_BASE = "__FIGURE_6G_WORKING_DIR__/homer_from_pairs_per_ct_3beds_200bp_anchorall_distalenddirection"
 Q_CUTOFF = 0.05
-PVAL_COL_PREFERRED = "q-value (Benjamini)"
 
 # expression criterion
 MIN_EXPR_FRAC = 0.10   # 10%
@@ -1386,16 +1366,6 @@ def shorten_motif_name(x: str) -> str:
     s = s.split(",", 1)[0].strip()
     return s
 
-def find_pval_col(df: pd.DataFrame) -> str:
-    if PVAL_COL_PREFERRED in df.columns:
-        return PVAL_COL_PREFERRED
-    cols_low = {c.lower(): c for c in df.columns}
-    for k, orig in cols_low.items():
-        kk = k.strip()
-        if ("q-value" in kk) or ("p-value" in kk) or (kk in ["q", "p"]):
-            return orig
-    raise ValueError(f"Cannot find p/q-value column. Columns={list(df.columns)}")
-
 def knownresults_path(base: str, mode: str, window: int, celltype: str, tag: str) -> str:
     """
     NEW layout:
@@ -1414,7 +1384,7 @@ def load_knownResults_motif_to_q_all(fp: str) -> pd.Series:
     df = pd.read_csv(fp, sep="\t", dtype=str)
     if "Motif Name" not in df.columns:
         raise ValueError(f"[{fp}] Missing 'Motif Name'. Columns={list(df.columns)}")
-    qcol = find_pval_col(df)
+    qcol = benjamini_column(df.columns, fp)
     df = df.rename(columns={qcol: "qval_raw"}).copy()
     df["qval_raw"] = pd.to_numeric(df["qval_raw"], errors="coerce")
     df = df.dropna(subset=["qval_raw"]).copy()
@@ -1613,11 +1583,7 @@ for (m, w, tg, ct) in combos:
     fp = knownresults_path(HOMER_BASE, str(m), int(w), str(ct), str(tg))
     if not os.path.exists(fp):
         continue
-    try:
-        q_all = load_knownResults_motif_to_q_all(fp)
-    except Exception as e:
-        print(f"[WARN] parse fail: {fp} | {type(e).__name__}: {e}")
-        continue
+    q_all = load_knownResults_motif_to_q_all(fp)
     q_all = pd.to_numeric(q_all, errors="coerce").dropna()
     q_sig = q_all[q_all <= Q_CUTOFF]
     key_mwt = (str(m), int(w), str(tg))
@@ -1761,7 +1727,8 @@ def recompute_motifs(args, output):
     expression = (EXPRESSION_SOURCE.replace(AUTHOR_BASE, escaped_path(working))
                   .replace('__RNA_DIR__', escaped_path(args.rna_10x))
                   .replace('__METADATA__', escaped_path(args.metadata)))
-    exec(compile(expression, 'author_expression_flags', 'exec'), {'__name__': '__main__'})
+    exec(compile(expression, 'author_expression_flags', 'exec'),
+         {'__name__': '__main__', 'benjamini_column': benjamini_column})
     args.homer_base = hbase
     args.expression_table = working / 'motif_to_mouse_genes_by_200bp_anchorall_distalenddirection/sigTF_mapped_fullListValidated.qLe0.05.ALL_modes.addExpr10pct.byCelltype_AND_ALLcells.rawCounts.tsv'
 
