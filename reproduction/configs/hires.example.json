@@ -1,0 +1,60 @@
+{
+  "arial_font": null,
+  "4": {
+    "contacts_npz": "../data/figure4/ebf1_contacts.npz",
+    "matrix_npz": "../data/figure4/ebf1_pooled_ice.npz",
+    "track_dir": "../data/figure4/tracks",
+    "cell_map": null,
+    "locus_name": "EBF1",
+    "chromosome": "chr5",
+    "stripe": [159080001, 159110000, 158680001, 159110000],
+    "display_bp": [158600000, 159200000],
+    "flank_width": 30000,
+    "ward_to_group": {"0": 2, "1": 1, "2": 1, "3": 4, "4": 5, "5": 5, "6": 6, "7": 6, "8": 4, "9": 7, "10": 2, "11": 3, "12": 3}
+  },
+  "5a": {
+    "matrix": "../data/hires/hires_embryo_combined_stripe_gene_matrix_1102.tsv",
+    "metadata": "../data/hires/GSE223917_HiRES_emb_metadata.tsv",
+    "marker_reference": null
+  },
+  "5b": {
+    "scores": "../data/hires/all_stripe_signal_ratios_all_celltypes_concatenated.tsv",
+    "metadata": "../data/hires/GSE223917_HiRES_emb_metadata.tsv",
+    "min_features": 5000,
+    "min_cells": 500
+  },
+  "5c": {
+    "matrix": "../data/hires/hires_embryo_combined_stripe_gene_matrix_1102.tsv",
+    "metadata": "../data/hires/GSE223917_HiRES_emb_metadata.tsv",
+    "min_features": 2500,
+    "min_cells": 300,
+    "skip_first_column": true
+  },
+  "6e": {
+    "rna_10x": "../data/hires/embryo_RNA_10x",
+    "metadata": "../data/hires/GSE223917_HiRES_emb_metadata.tsv",
+    "contact_metadata": null,
+    "stripe_scores": "../data/hires/stripe_scores/stripe_score_early_neurons.tsv",
+    "pairs_dir": "../data/hires/contacts",
+    "correlation_table": null,
+    "celltype": "early_neurons",
+    "gene": "Otx2",
+    "stripe": ["chr14", 48650001, 48730000, "chr14", 48650001, 49060000],
+    "resolution": 10000,
+    "display_bins": [4840, 4930],
+    "gene_interval": ["chr14", 48657677, 48673819, "-"],
+    "motif_label": "PAX5 motif"
+  },
+  "6f": {
+    "rna_10x": "../data/hires/embryo_RNA_10x",
+    "metadata": "../data/hires/GSE223917_HiRES_emb_metadata.tsv",
+    "gene_positions": "../data/hires/m19_RNA_gene_position.csv",
+    "score_dir": "../data/hires/stripe_scores",
+    "catalog_manifest": null,
+    "reference_pairs": null,
+    "archive_sort": true,
+    "window": 50000,
+    "min_catalog_rows": 500,
+    "min_intersection": 15
+  }
+}
